@@ -1,0 +1,20 @@
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Datasets and derived arrays (download from the original links; never commit)
+data/
+*.npy
+*.npz
+*.mat
+*.zip
+
+# Trained weights, Optuna storage, run outputs
+models/
+runs/
+*.pt
+*.pth
+*.h5
+*.db

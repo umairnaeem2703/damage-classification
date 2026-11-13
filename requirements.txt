@@ -1,0 +1,29 @@
+# Project environment (Python 3.14, Windows, NVIDIA GTX 1650 Ti, driver CUDA <= 12.9)
+# Create:  python -m venv .venv
+# Install: .venv\Scripts\python -m pip install -r requirements.txt
+
+# PyTorch with CUDA 12.6 wheels
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1+cu126
+
+# Hyperparameter optimization
+optuna==5.0.0
+plotly==7.1.0
+
+# Data handling and plotting
+numpy==2.5.4
+scipy==1.18.1
+h5py==3.16.0
+pandas==3.1.1
+matplotlib==3.11.2
+seaborn==0.13.2
+tqdm==4.70.1
+
+# Evaluation metrics only (confusion matrix, F1, ROC-AUC); no classical ML models are used
+scikit-learn==1.9.1
+
+# Dataset download (Google Drive folders) and notebook tooling
+gdown==6.5.1
+ipykernel==7.4.0
+nbformat==5.11.1
+nbconvert==7.17.2
