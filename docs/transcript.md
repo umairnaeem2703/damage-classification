@@ -1,6 +1,6 @@
 # Presentation script: Finding the loose bolt from raw vibration
 
-**Total: about 9:45** (about 1,200 words at a speaking pace of 130 words per minute).
+**Total: about 9:55** (about 1,200 words at a speaking pace of 130 words per minute).
 
 The course guideline caps the talk at **8 minutes**. If you need 8 minutes, see the note at the end.
 
@@ -10,7 +10,7 @@ Each slide has its time, a short script to memorize, and **keywords** to hold on
 
 ## Slide 1: Title (0:15)
 
-Hello. I'm Umair Naeem. My project is about finding **loosened bolts** in a steel structure, using **raw vibration data** and **deep learning**. I replicate a 2017 paper, then improve it.
+Hello. I'm Umair Naeem. [PROJECT TITLE] My project is about finding **loosened bolts** in a steel structure, using **raw vibration data** and **deep learning**. I replicate a 2017 paper, then improve it.
 
 **Keywords:** loosened bolts · raw vibration · deep learning
 
@@ -30,21 +30,7 @@ So my input is the **raw acceleration** at one joint. My output is two things: i
 
 ---
 
-## Slide 3: One binary CNN per joint, voting by frames (0:50)
-
-We have **thirty joints**, so we train **thirty small CNNs**, one per joint. Each CNN sees only its own sensor.
-
-*Point to the diagram.* Recordings from the undamaged structure and from each damaged case are grouped by joint, cut into frames, shuffled and balanced, normalized, and used to train one CNN per joint.
-
-At test time, each CNN labels frames **damaged** or **undamaged**. The share of damaged frames is its **probability of damage, PoD**.
-
-*Point to the blue card.* The joint with the **highest PoD** is our predicted location.
-
-**Keywords:** one CNN per joint · frames · PoD · highest PoD = location
-
----
-
-## Slide 4: From hand-made features to compact 1D CNNs (1:30)
+## Slide 3: From hand-made features to compact 1D CNNs (1:30)
 
 *Point to the tree on the left.*
 
@@ -62,11 +48,25 @@ Global methods split two ways.
 
 Each family has an **other methods** branch and an **ML-based** branch.
 
-The tree calls this branch **ML-based**, but our method is **deep learning**. Deep learning is a different kind of machine learning. It learns directly from the **rawest, most voluminous data**, with no hand-made features and no physical model. So I call our method an **AI-based** method, in the **nonparametric** branch.
+The tree calls this branch **ML-based**, but our method is **deep learning**. Deep learning is a different kind of machine learning. It learns directly from the **rawest data**, with no hand-made features and no physical model. So I call our method an **AI-based** method, in the **nonparametric** branch.
 
 *Point to the two cards on the right.* The review says compact 1D CNNs are the practical choice for raw signals. The wireless follow-up showed that much smaller CNNs still work. That's why I search the architecture, rather than copy it.
 
 **Keywords:** local vs global · parametric = physical model · nonparametric = no model · ML-based vs AI-based · deep learning = raw, voluminous data · input-output vs output-only · compact 1D CNNs
+
+---
+
+## Slide 4: One binary CNN per joint, voting by frames (0:50)
+
+We have **thirty joints**, so we train **thirty small CNNs**, one per joint. Each CNN sees only its own sensor.
+
+*Point to the diagram.* Recordings from the undamaged structure and from each damaged case are grouped by joint, cut into frames, shuffled and balanced, normalized, and used to train one CNN per joint.
+
+At test time, each CNN labels frames **damaged** or **undamaged**. The share of damaged frames is its **probability of damage, PoD**.
+
+*Point to the blue card.* The joint with the **highest PoD** is our predicted location.
+
+**Keywords:** one CNN per joint · frames · PoD · highest PoD = location
 
 ---
 
@@ -86,23 +86,33 @@ The paper chose all of this **by trial and error**. That's what our Optuna searc
 
 ---
 
-## Slide 6: Strong results, judged by eye (1:00)
+## Slide 6: Strong results, judged by eye (0:50)
 
-*Point to the heat maps.* The paper shows results as **heat maps**. Red means a **high probability of damage**.
+*Point to the left heat maps.* The paper shows results as **heat maps**. Red means a **high probability of damage**. Case 1 is undamaged. In cases 2 to 4, the red spot sits on the **single damaged joint**.
 
-Case 1 is undamaged. Cases 2 to 4 are single damages, and the red spot sits on the damaged joint.
+*Point to the right heat maps.* For **double damage**, cases 20 and 21 put red on **both damaged joints**. Cases 23 and 24 do not fully resolve the damage.
 
-The paper reports **0.54 percent** mean training error, and it localizes every single damage. It takes **22 milliseconds** to classify one second of signal.
+The paper reports **0.54 percent** mean training error, and **22 milliseconds** to classify one second of signal.
 
-*Point to the right card.* But these results are judged by eye. Nothing held out was measured. There are **no precision, recall, F1, or ROC-AUC** numbers, and **no confusion matrix**. Training and test frames come from **the same recording**, and there's **no baseline model**.
+But these results are judged by eye.
 
-So the results look convincing, but we don't know how well they generalize. Closing that gap is the core of this project.
-
-**Keywords:** heat maps · judged by eye · no held-out metrics · same recording · no baseline
+**Keywords:** heat maps · red = high PoD · single and double damage · cases 23 and 24 not resolved · judged by eye
 
 ---
 
-## Slide 7: QUGS, a lab frame shaken 62 times (0:45)
+## Slide 7: What was reported, and what was missing (0:40)
+
+*Point to the left card.* What the paper reported: **every single damage localized** in its 24 PoD maps, and **two of five double-damage cases** not fully resolved.
+
+*Point to the right card.* What it never measured. There are **no held-out precision, recall, F1, or ROC-AUC** numbers, and **no confusion matrix**. Training and test frames come from **the same recording**, and there's **no baseline model**.
+
+So the results look convincing, but we don't know how well they generalize. Closing that gap is the core of this project.
+
+**Keywords:** reported · missing · no held-out metrics · same recording · no baseline
+
+---
+
+## Slide 8: QUGS, a lab frame shaken 62 times (0:45)
 
 *Point to the four cards.* The dataset is the **QUGS benchmark**, from Qatar University.
 
@@ -116,7 +126,7 @@ There are **31 scenarios**: the undamaged frame, and one scenario for each joint
 
 ---
 
-## Slide 8: From 2.8 GB of text to balanced frames (0:40)
+## Slide 9: From 2.8 GB of text to balanced frames (0:40)
 
 *Point to the table.* Each set has **31 text files** of about 90 megabytes each. That's about **244 million samples**. As text, it's **2.8 gigabytes**. As float32, it's about one gigabyte.
 
@@ -128,7 +138,7 @@ Each signal gives **2,048 frames** of 128 samples. For each joint, that's **2,04
 
 ---
 
-## Slide 9: Two protocols, two baselines (0:50)
+## Slide 10: Two protocols, two baselines (0:50)
 
 *Point to the top bar.* **P1** repeats the paper: a random fifty-fifty split of set A. We keep it only so our numbers are comparable.
 
@@ -140,7 +150,7 @@ Each signal gives **2,048 frames** of 128 samples. For each joint, that's **2,04
 
 ---
 
-## Slide 10: GPU training makes a real search affordable (1:05)
+## Slide 11: GPU training makes a real search affordable (1:05)
 
 *Point to the left column.* First, **GPU training**. The paper used a C++ application on a laptop CPU. We use **PyTorch with CUDA** on an **NVIDIA GTX 1650 Ti**. The thirty small models train in batches, which makes a search affordable.
 
@@ -154,7 +164,7 @@ The sampler is **TPE**, with a **median pruner**. One configuration is shared by
 
 ---
 
-## Slide 11: Metrics the paper never reported (0:40)
+## Slide 12: Metrics the paper never reported (0:40)
 
 *Point to the left table.* At the frame level, on set B, per joint and averaged, we report **accuracy, precision, recall, F1, ROC-AUC**, false-positive and false-negative rates, and **confusion matrices**.
 
@@ -166,23 +176,19 @@ Every result is **mean plus or minus standard deviation over three seeds**.
 
 ---
 
-## Slide 12: Replicate, test honestly, then improve (0:30)
-
-Where we stand: the plan and environment are ready, and we have **no results yet**.
-
-The timeline: parse and analyze the data, then the P1 replication, then P2 with the centralized baseline, then the Optuna search, then one final test on set B. The report is due **17 January 2027**.
-
-In one line: **replicate the paper, test it honestly on an independent recording, and improve it** with Optuna and fuller metrics.
-
-Thank you. Questions?
-
-**Keywords:** no results yet · timeline · replicate, test, improve
-
----
-
 ## Slide 13: References (not presented)
 
 Leave this slide up during questions. It is not part of the speaking time.
+
+---
+
+## Slide 14: Thank you (0:10)
+
+Where we stand: the plan and environment are ready, and we have **no results yet**. The next steps are the P1 replication, then P2 with the centralized baseline, the Optuna search, and one final test on set B. The report is due **17 January 2027**.
+
+Thank you. **Questions?**
+
+**Keywords:** no results yet · thank you · questions
 
 ---
 
@@ -192,21 +198,24 @@ Leave this slide up during questions. It is not part of the speaking time.
 |---|---|---|
 | 1 Title | 0:15 | 0:15 |
 | 2 Problem | 0:40 | 0:55 |
-| 3 Formulation | 0:50 | 1:45 |
-| 4 Literature | 1:30 | 3:15 |
+| 3 Literature | 1:30 | 2:25 |
+| 4 Formulation | 0:50 | 3:15 |
 | 5 Adaptive CNN | 1:00 | 4:15 |
-| 6 Results | 1:00 | 5:15 |
-| 7 QUGS | 0:45 | 6:00 |
-| 8 Pipeline | 0:40 | 6:40 |
-| 9 Protocols | 0:50 | 7:30 |
-| 10 GPU and Optuna | 1:05 | 8:35 |
-| 11 Metrics | 0:40 | 9:15 |
-| 12 Status | 0:30 | 9:45 |
+| 6 Results | 0:50 | 5:05 |
+| 7 Reported vs missing | 0:40 | 5:45 |
+| 8 QUGS | 0:45 | 6:30 |
+| 9 Pipeline | 0:40 | 7:10 |
+| 10 Protocols | 0:50 | 8:00 |
+| 11 GPU and Optuna | 1:05 | 9:05 |
+| 12 Metrics | 0:40 | 9:45 |
+| 14 Thank you | 0:10 | 9:55 |
 
-**If you need 8 minutes:** this script runs 9:45, so you must save 1:45. Cut these, which saves exactly that:
+**If you need 8 minutes:** this script runs 9:55, so you must save 1:55. Cut these, which saves exactly that:
 
-- Slide 4, literature: 1:30 → 0:50 (keep the tree and the two families; skip the wireless card)
+- Slide 3, literature: 1:30 → 0:50 (keep the tree and the two families; skip the wireless card)
 - Slide 5, adaptive CNN: 1:00 → 0:40 (skip the training details)
-- Slide 6, results: 1:00 → 0:45
-- Slide 9, protocols: 0:50 → 0:35
-- Slide 10, GPU and Optuna: 1:05 → 0:50
+- Slide 6, results: 0:50 → 0:40
+- Slide 7, reported vs missing: 0:40 → 0:30
+- Slide 8, QUGS: 0:45 → 0:40
+- Slide 10, protocols: 0:50 → 0:35
+- Slide 11, GPU and Optuna: 1:05 → 0:50
