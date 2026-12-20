@@ -118,7 +118,7 @@ So the results look convincing, but we don't know how well they generalize. Clos
 
 It's a steel frame about **four by four meters**, with **thirty bolted joints**. Each joint has **one accelerometer**. A shaker drives the frame with random noise from **0 to 512 hertz**.
 
-There are **31 scenarios**: the undamaged frame, and one scenario for each joint with loose bolts. Each recording lasts **256 seconds** at **1024 hertz**.
+There are **31 scenarios**: the undamaged frame, and one scenario for each joint with loose bolts. Each recording lasts **256 seconds** at **1024 Hz**.
 
 *Point to the blue card.* The whole campaign was **run twice**. We call these **set A** and **set B**. They are independent repeats, not one recording split in two.
 
