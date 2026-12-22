@@ -10,7 +10,7 @@ Each slide has its time, a short script to memorize, and **keywords** to hold on
 
 ## Slide 1: Title (0:15)
 
-Hello. I'm Umair Naeem. [PROJECT TITLE] My project is about finding **loosened bolts** in a steel structure, using **raw vibration data** and **deep learning**. I replicate a 2017 paper, then improve it.
+Hello. I'm Umair Naeem. My project is about "Decentralized 1D CNNs for damage detection and localization on the QUGS benchmark". I will basically be finding **loosened bolts** in a steel structure, using **raw vibration data** and **deep learning**. I replicate a 2017 paper, then improve it.
 
 **Keywords:** loosened bolts · raw vibration · deep learning
 
