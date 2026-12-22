@@ -10,7 +10,7 @@ Each slide has its time, a short script to memorize, and **keywords** to hold on
 
 ## Slide 1: Title (0:15)
 
-Hello. I'm Umair Naeem. My project is about "Decentralized 1D CNNs for damage detection and localization on the QUGS benchmark". I will basically be finding **loosened bolts** in a steel structure, using **raw vibration data** and **deep learning**. I replicate a 2017 paper, then improve it.
+Hello. I'm Umair Naeem. My project is about "Decentralized 1D CNNs for damage detection and localization on the QUGS benchmark". I will replicate a 2017 paper, then improve it. I will basically be finding **loosened bolts** in a steel structure, using **raw vibration data** and **deep learning**. .
 
 **Keywords:** loosened bolts · raw vibration · deep learning
 
@@ -18,7 +18,7 @@ Hello. I'm Umair Naeem. My project is about "Decentralized 1D CNNs for damage de
 
 ## Slide 2: A loose bolt barely changes the signal (0:40)
 
-Loose bolts are hard to see, and they let damage spread. **Structural health monitoring** tries to catch them from sensor data.
+The motivation behind this is, Loose bolts are hard to see, and they let damage spread. **Structural health monitoring** tries to catch them from sensor data.
 
 Classical methods need features designed by hand for one structure. That is slow and costly.
 
@@ -36,10 +36,9 @@ So my input is the **raw acceleration** at one joint. My output is two things: i
 
 Here is where this work sits. The first split is **local** versus **global**.
 
-**Local methods** check one spot at a time, with tools like ultrasonic testing or radiography. You have to reach each spot.
+**Local methods** check one spot at a time within an interval, with tools like ultrasonic testing or radiography. You have to reach each spot.
 
-**Global methods**, also called **vibration-based**, look at how the whole structure vibrates. Our method is in this group.
-
+**Global methods**, also called **vibration-based**, look at how the whole structure vibrates.
 Global methods split two ways.
 
 **Parametric methods** assume a model of the structure, with physical parameters like stiffness and mass. Damage shows up as a change in those parameters. They need a good model, and that is costly.
