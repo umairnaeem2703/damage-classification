@@ -1,13 +1,3 @@
-# Presentation script: Finding the loose bolt from raw vibration
-
-**Total: about 9:55** (about 1,200 words at a speaking pace of 130 words per minute).
-
-The course guideline caps the talk at **8 minutes**. If you need 8 minutes, see the note at the end.
-
-Each slide has its time, a short script to memorize, and **keywords** to hold onto. Bold words are the ones to stress.
-
----
-
 ## Slide 1: Title (0:15)
 
 Hello. I'm Umair Naeem. My project is about "Decentralized 1D CNNs for damage detection and localization on the QUGS benchmark". I will replicate a 2017 paper, then improve it. I will basically be finding **loosened bolts** in a steel structure, using **raw vibration data** and **deep learning**. .
@@ -36,30 +26,57 @@ So my input is the **raw acceleration** at one joint. My output is two things: i
 
 Here is where this work sits. The first split is **local** versus **global**.
 
-**Local methods** check one spot at a time within an interval, with tools like ultrasonic testing or radiography. You have to reach each spot.
+**Local methods** check one spot at a time within an interval, with tools like ultrasonic testing or radiography. You have to **reach each spot.**
 
-**Global methods**, also called **vibration-based**, look at how the whole structure vibrates.
+**Global methods**, also called **vibration-based**, look at how the **whole structure vibrates.**
+
 Global methods split two ways.
 
-**Parametric methods** assume a model of the structure, with physical parameters like stiffness and mass. Damage shows up as a change in those parameters. They need a good model, and that is costly.
+**Parametric methods** assume a **model of the structure**, with physical parameters like stiffness and mass. **Damage shows up as a change in those physical parameters**. They need a good model, and that is costly.
 
-**Nonparametric methods** skip the physical model. They work straight from the measured signals and ask whether they look different from the healthy state.
+**Nonparametric methods** skip the physical model. They **work straight from the measured signals** and ask whether they look different from the healthy state.
 
 Each family has an **other methods** branch and an **ML-based** branch.
 
-The tree calls this branch **ML-based**, but our method is **deep learning**. Deep learning is a different kind of machine learning. It learns directly from the **rawest data**, with no hand-made features and no physical model. So I call our method an **AI-based** method, in the **nonparametric** branch.
+The tree calls this branch **ML-based**, but our method is **deep learning**. Deep learning is a **different kind of machine learning**. It learns directly from the **rawest data**, with no hand-made features and no physical model. So I call our method an **AI-based** method, in the **nonparametric** branch.
 
-*Point to the two cards on the right.* The review says compact 1D CNNs are the practical choice for raw signals. The wireless follow-up showed that much smaller CNNs still work. That's why I search the architecture, rather than copy it.
+***Point to the two cards on the right*** The review says compact 1D CNNs are the practical choice for raw signals. The wireless follow-up showed that much smaller CNNs still work. That's why I search the architecture, rather than copy it.
 
 **Keywords:** local vs global · parametric = physical model · nonparametric = no model · ML-based vs AI-based · deep learning = raw, voluminous data · input-output vs output-only · compact 1D CNNs
 
 ---
 
-## Slide 4: One binary CNN per joint, voting by frames (0:50)
+## Slide 4: QUGS, a lab frame shaken 62 times (0:45)
+
+*Point to the four cards.* The dataset is the **QUGS benchmark**, from Qatar University.
+
+It's a steel frame about **four by four meters**, with **thirty bolted joints**. Each joint has **one accelerometer**. A shaker drives the frame with random noise from **0 to 512 hertz**.
+
+There are **31 scenarios**: the undamaged frame, and one scenario for each joint with loose bolts. Each recording lasts **256 seconds** at **1024 Hz**.
+
+*Point to the blue card.* The whole campaign was **run twice**. We call these **set A** and **set B**. They are independent repeats, not one recording split in two.
+
+**Keywords:** QUGS · 30 joints · 31 scenarios · 256 s at 1024 Hz · set A and set B
+
+---
+
+## Slide 5: From 2.8 GB of text to balanced frames (0:40)
+
+*Point to the table.* Each set has **31 text files** of about 90 megabytes each. That's about **244 million samples**. As text, it's **2.8 gigabytes**. As float32, it's about one gigabyte.
+
+Each signal gives **2,048 frames** of 128 samples. For each joint, that's **2,048 damaged** frames against **61,440 undamaged** frames, about **one to thirty**.
+
+*Point to the bottom flow.* So we parse once and cache, group by joint, cut into frames, **undersample the undamaged frames**, and scale each frame to between minus one and one.
+
+**Keywords:** 31 files · 244 million samples · 2,048 frames · 1:30 imbalance · undersample
+
+---
+
+## Slide 6: One binary CNN per joint, voting by frames (0:50)
 
 We have **thirty joints**, so we train **thirty small CNNs**, one per joint. Each CNN sees only its own sensor.
 
-*Point to the diagram.* Recordings from the undamaged structure and from each damaged case are grouped by joint, cut into frames, shuffled and balanced, normalized, and used to train one CNN per joint.
+*Point to the diagram.* **Recordings** from the undamaged structure and from each damaged case are **grouped by joint**, cut into frames, shuffled and balanced, normalized, and used to train one CNN per joint.
 
 At test time, each CNN labels frames **damaged** or **undamaged**. The share of damaged frames is its **probability of damage, PoD**.
 
@@ -69,7 +86,7 @@ At test time, each CNN labels frames **damaged** or **undamaged**. The share of 
 
 ---
 
-## Slide 5: A small "adaptive" 1D CNN per joint (1:00)
+## Slide 7: A small "adaptive" 1D CNN per joint (1:00)
 
 *Point to the table.* This is the model from the paper. The input is one **128-sample frame**, scaled between minus one and one.
 
@@ -85,63 +102,37 @@ The paper chose all of this **by trial and error**. That's what our Optuna searc
 
 ---
 
-## Slide 6: Strong results, judged by eye (0:50)
+## Slide 8: Strong results, judged by eye (0:50)
 
 *Point to the left heat maps.* The paper shows results as **heat maps**. Red means a **high probability of damage**. Case 1 is undamaged. In cases 2 to 4, the red spot sits on the **single damaged joint**.
 
 *Point to the right heat maps.* For **double damage**, cases 20 and 21 put red on **both damaged joints**. Cases 23 and 24 do not fully resolve the damage.
 
-The paper reports **0.54 percent** mean training error, and **22 milliseconds** to classify one second of signal.
-
-But these results are judged by eye.
+The results are sufficient for the problem being studied.
 
 **Keywords:** heat maps · red = high PoD · single and double damage · cases 23 and 24 not resolved · judged by eye
 
 ---
 
-## Slide 7: What was reported, and what was missing (0:40)
+## Slide 9: What was reported, and what was missing (0:40)
 
 *Point to the left card.* What the paper reported: **every single damage localized** in its 24 PoD maps, and **two of five double-damage cases** not fully resolved.
 
-*Point to the right card.* What it never measured. There are **no held-out precision, recall, F1, or ROC-AUC** numbers, and **no confusion matrix**. Training and test frames come from **the same recording**, and there's **no baseline model**.
+The paper reports **0.54 percent** mean training error, and **22 milliseconds** to classify one second of signal.
 
-So the results look convincing, but we don't know how well they generalize. Closing that gap is the core of this project.
+*Point to the right card.* What it never measured. There are **no held-out precision, recall, F1, or ROC-AUC** numbers, and **no confusion matrix**. Training and test frames come from **the same recording**, and there's **no baseline model**. **No information on training metrics.**
+
+So the **results look convincing**, but **we don't know how well they generalize**. **Not convincing as ML results go.** Hence, closing that gap is the core of this project.
 
 **Keywords:** reported · missing · no held-out metrics · same recording · no baseline
 
 ---
 
-## Slide 8: QUGS, a lab frame shaken 62 times (0:45)
-
-*Point to the four cards.* The dataset is the **QUGS benchmark**, from Qatar University.
-
-It's a steel frame about **four by four meters**, with **thirty bolted joints**. Each joint has **one accelerometer**. A shaker drives the frame with random noise from **0 to 512 hertz**.
-
-There are **31 scenarios**: the undamaged frame, and one scenario for each joint with loose bolts. Each recording lasts **256 seconds** at **1024 Hz**.
-
-*Point to the blue card.* The whole campaign was **run twice**. We call these **set A** and **set B**. They are independent repeats, not one recording split in two.
-
-**Keywords:** QUGS · 30 joints · 31 scenarios · 256 s at 1024 Hz · set A and set B
-
----
-
-## Slide 9: From 2.8 GB of text to balanced frames (0:40)
-
-*Point to the table.* Each set has **31 text files** of about 90 megabytes each. That's about **244 million samples**. As text, it's **2.8 gigabytes**. As float32, it's about one gigabyte.
-
-Each signal gives **2,048 frames** of 128 samples. For each joint, that's **2,048 damaged** frames against **61,440 undamaged** frames, about **one to thirty**.
-
-*Point to the bottom flow.* So we parse once and cache, group by joint, cut into frames, **undersample the undamaged frames**, and scale each frame to between minus one and one.
-
-**Keywords:** 31 files · 244 million samples · 2,048 frames · 1:30 imbalance · undersample
-
----
-
 ## Slide 10: Two protocols, two baselines (0:50)
 
-*Point to the top bar.* **P1** repeats the paper: a random fifty-fifty split of set A. We keep it only so our numbers are comparable.
+*Point to the top bar.* **P1 repeats the paper:** a random fifty-fifty split of set A. We keep it only so our numbers are comparable.
 
-*Point to the second bar.* **P2** is our main protocol. We train on set A, with the **last 20 percent** of each recording held out for validation and early stopping. Then we test **once** on **set B**, which training and tuning never see.
+*Point to the second bar.* **P2 is our main protocol**. We train on set A, with the **last 20 percent** of each recording held out for validation and early stopping. Then we test **once** on **set B**, which training and tuning never see.
 
 *Point to the two cards.* **Baseline 1** is our PyTorch replication of the paper. **Baseline 2** is one centralized CNN that sees all 30 channels and predicts 31 classes. It tests whether one model per joint actually helps.
 
@@ -151,9 +142,9 @@ Each signal gives **2,048 frames** of 128 samples. For each joint, that's **2,04
 
 ## Slide 11: GPU training makes a real search affordable (1:05)
 
-*Point to the left column.* First, **GPU training**. The paper used a C++ application on a laptop CPU. We use **PyTorch with CUDA** on an **NVIDIA GTX 1650 Ti**. The thirty small models train in batches, which makes a search affordable.
+*Point to the left column.* First, **GPU training**. The paper used a C++ application on a laptop CPU. We use **PyTorch on a GPU**. The thirty small models train in batches, which makes a search affordable.
 
-We'll report training time per joint, and inference time per second of signal, against the paper's **22 milliseconds**.
+**We'll report training time per joint**, and inference time per second of signal, against the paper's **22 milliseconds**.
 
 *Point to the table on the right.* Second, **Optuna hyperparameter search**. The paper lists optimizing its settings as future work. We search frame length, convolution depth and filters, filter size, pooling, dense width, activation, dropout, batch normalization, loss, optimizer, learning rate and batch size.
 
@@ -164,6 +155,8 @@ The sampler is **TPE**, with a **median pruner**. One configuration is shared by
 ---
 
 ## Slide 12: Metrics the paper never reported (0:40)
+
+**Improvement on 2 levels**
 
 *Point to the left table.* At the frame level, on set B, per joint and averaged, we report **accuracy, precision, recall, F1, ROC-AUC**, false-positive and false-negative rates, and **confusion matrices**.
 
