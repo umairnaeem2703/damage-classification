@@ -8,9 +8,9 @@ Hello. I'm Umair Naeem. My project is about "Decentralized 1D CNNs for damage de
 
 ## Slide 2: A loose bolt barely changes the signal (0:40)
 
-The motivation behind this is, Loose bolts are hard to see, and they let damage spread. **Structural health monitoring** tries to catch them from sensor data.
+The motivation behind this is that loose bolts are hard to see, and they let damage spread. **Structural health monitoring tries to catch** them from sensor data.
 
-Classical methods need features designed by hand for one structure. That is slow and costly.
+**Classical methods** need **hand designed** for one structure. That is slow and costly.
 
 So my input is the **raw acceleration** at one joint. My output is two things: is that joint **damaged**, and if so, **which joint**.
 
