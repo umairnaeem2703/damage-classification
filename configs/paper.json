@@ -6,6 +6,7 @@
     "batch_size = 24": "authors' CNN_Simple.zip: 'update 24' in CNNTestApp_conf.cnn and main.m (weights updated every 24 frames)",
     "target_low = 0": "authors' CNN_Simple.zip: generateCDF.m writes one-hot targets of 0 and 1",
     "scaling to [-1, 1]": "authors' CNN_Simple.zip: normalize.m, per frame",
+    "init_range = 0.3": "Appendix A gives U(-a, a) without a. Chosen on joint 1 (P1, training frames only): 0.3 to 0.7 reach the 1 % target with 3 seeds each; 0.05, 0.1 and Xavier do not (1 seed each). 0.3 is the only one of these that starts with fewer than half of the second convolution's outputs saturated",
     "conflict": "createConf.m ships 'ptype 0' (max pooling) for the authors' demo package, which also uses other sizes (512 samples, kernel 73). The paper's Appendix A says averaging, so this replication averages."
   },
   "frame_len": 128,
@@ -18,7 +19,8 @@
     "pooling": "avg",
     "padding": "none",
     "dropout": 0.0,
-    "batch_norm": false
+    "batch_norm": false,
+    "init_range": 0.3
   },
   "train": {
     "loss": "mse",

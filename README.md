@@ -78,6 +78,7 @@ data/, runs/     downloaded data, cache, checkpoints (ignored by git)
 | Network | conv 64 and 32 filters, kernel 41, subsampling 2; dense 10, 10; 2 outputs (87,150 parameters) | paper §6.1 |
 | Pooling | average | paper, Appendix A (see the conflict below) |
 | Activation | tanh | authors' code (`fn 0`) |
+| Starting weights | uniform in ±0.3 | form from the paper, Appendix A; the range is our choice (see below) |
 | Loss | squared error summed over outputs and frames; targets 0 and 1 | paper Eq. 10; `generateCDF.m` |
 | Updates | every 24 frames, plain gradient descent | authors' code (`update 24`) |
 | Learning rate | 0.001; ×1.05 if the training error fell, otherwise ×0.7 | paper §6.1 |
@@ -88,6 +89,11 @@ data/, runs/     downloaded data, cache, checkpoints (ignored by git)
 **One conflict to state in the report:** that package sets `ptype 0` (max pooling), while the paper's Appendix A describes averaging.
 The package is a general demo with other sizes (512-sample frames, kernel 73), so the replication follows the paper.
 The same caveat applies to the values taken from it: the paper does not report them.
+
+**Starting weights.** The paper draws them from U(−*a*, *a*) but does not give *a*. We chose 0.3 on joint 1 under P1, from its training frames only:
+0.3, 0.4, 0.5 and 0.7 all reach the 1 % target (3 seeds each), while ±0.05, ±0.1 and Xavier stay near chance because the learning-rate rule cuts the rate too early (1 seed each).
+Of the four that work, only ±0.3 starts with fewer than half of the second convolution's outputs saturated (about 30 %, against 52 % or more).
+All trials are in [results/tables/02_open_settings_joint01.csv](results/tables/02_open_settings_joint01.csv).
 
 ## Results
 

@@ -92,11 +92,19 @@ class CentralCNN(JointCNN):
         super().__init__(in_channels=in_channels, n_outputs=n_outputs, dense=dense, **kwargs)
 
 
-def init_weights(model: nn.Module) -> nn.Module:
-    """He initialization for ReLU networks, Xavier for tanh and sigmoid; zero biases."""
+def init_weights(model: nn.Module, uniform_range: float | None = None) -> nn.Module:
+    """He initialization for ReLU networks, Xavier for tanh and sigmoid; zero biases.
+
+    With `uniform_range` a, weights and biases are drawn from U(-a, a) instead, as in the
+    paper's Appendix A.
+    """
     relu = getattr(model, "activation_name", "tanh") == "relu"
     for module in model.modules():
         if isinstance(module, (nn.Conv1d, nn.Linear)):
+            if uniform_range is not None:
+                nn.init.uniform_(module.weight, -uniform_range, uniform_range)
+                nn.init.uniform_(module.bias, -uniform_range, uniform_range)
+                continue
             if relu:
                 nn.init.kaiming_uniform_(module.weight, nonlinearity="relu")
             else:

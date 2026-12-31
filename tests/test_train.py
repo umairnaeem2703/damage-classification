@@ -44,6 +44,23 @@ def test_training_learns_and_stops_at_the_error_target():
     assert history[0]["lr"] == 0.005
 
 
+def test_updating_after_every_frame_trains():
+    x, y = skewed_frames(4)
+    model = models.init_weights(models.JointCNN())
+    before = [p.detach().clone() for p in model.parameters()]
+    train.train_model(model, x, y, quick(batch_size=1, max_epochs=1), device=torch.device("cpu"))
+    assert any(not torch.equal(a, b) for a, b in zip(before, model.parameters()))
+
+
+def test_starting_range_comes_from_the_config():
+    experiment = train.load_experiment("paper")
+    a = experiment["model"]["init_range"]
+    weights = torch.cat([p.flatten() for p in train.build_model(experiment).parameters()])
+    assert 0.95 * a < weights.abs().max() <= a
+    del experiment["model"]["init_range"]
+    assert train.build_model(experiment).features[0].weight.abs().max() < 0.1  # Xavier
+
+
 def test_patience_needs_validation():
     x, y = skewed_frames(4)
     with pytest.raises(ValueError):
@@ -96,10 +113,12 @@ def test_diagnostics_on_an_easy_problem():
     experiment = train.load_experiment("paper")
     config.set_seed(0)
     model = train.build_model(experiment)
-    # Vibration frames are centred on zero; the first loss is only near 1 on such input.
+    # Vibration frames are centred on zero; the first loss and the activations are only typical on such input.
     centred = frames.scale_frames(np.random.default_rng(1).standard_normal((len(y), 128)))
     assert diagnostics.check_initial_loss(checks, model, centred, y, cfg)
-    assert diagnostics.check_activations(checks, model, x[::4])
+    assert diagnostics.check_activations(checks, model, centred[::4])
+    saturated = models.init_weights(models.JointCNN(), uniform_range=3.0)
+    assert not diagnostics.check_activations(diagnostics.Checks(), saturated, centred[::4])
     diagnostics.check_overfit(checks, lambda: train.build_model(experiment), x, y, cfg)
     checks.require("initial loss", "active units", "overfit 64 frames")
 

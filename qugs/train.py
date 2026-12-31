@@ -128,8 +128,8 @@ def train_model(
         order = torch.randperm(len(x), generator=shuffler).to(device)
         for i in range(0, len(x), cfg.batch_size):
             batch = order[i : i + cfg.batch_size]
-            if len(batch) < 2:
-                continue  # batch normalization cannot use a single sample
+            if len(batch) == 1 < cfg.batch_size:
+                continue  # a leftover single frame: batch normalization cannot use it
             optimizer.zero_grad()
             losses = sample_losses(model(x[batch]), y[batch], cfg)
             # The paper accumulates the sensitivities (a sum); Adam gets the usual mean.
@@ -177,13 +177,14 @@ def load_experiment(name: str) -> dict:
 def build_model(experiment: dict, **overrides) -> models.JointCNN:
     """An initialized network for a configuration; `overrides` picks e.g. the central model's shape."""
     kwargs = dict(experiment["model"])
+    init_range = kwargs.pop("init_range", None)
     for key in ("conv_channels", "dense"):
         if key in kwargs:
             kwargs[key] = tuple(kwargs[key])
     kwargs["output_activation"] = experiment["train"]["loss"] == "mse"
     kwargs.update(overrides)
     kwargs.setdefault("frame_len", experiment["frame_len"])
-    return models.init_weights(models.JointCNN(**kwargs))
+    return models.init_weights(models.JointCNN(**kwargs), init_range)
 
 
 def run_dir(run_name: str, joint: int, seed: int, runs_dir: Path | None = None) -> Path:
