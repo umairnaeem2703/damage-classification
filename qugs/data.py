@@ -7,6 +7,7 @@ memory-mapped on load because it is about 1 GB.
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -171,7 +172,20 @@ def load_signals(dataset: str = "A", cache_dir: Path | None = None) -> np.ndarra
     """Dataset A as a read-only (31, 30, samples) memory map."""
     if dataset != "A":
         raise DatasetBGuardError("Dataset B is only available through load_dataset_b, once the models are final.")
-    return np.load(_cache_paths("A", cache_dir)[0], mmap_mode="r")
+    path = _cache_paths("A", cache_dir)[0]
+    if config.DRIVE_MOUNTED and path.is_relative_to(config.DRIVE):
+        path = _copy_to_local_disk(path)
+    return np.load(path, mmap_mode="r")
+
+
+def _copy_to_local_disk(path: Path) -> Path:
+    """Colab only: the cache stays on Drive, and the notebook reads a copy on Colab's own disk."""
+    local = config.COLAB_CACHE_DIR / path.name
+    if not local.is_file() or local.stat().st_size != path.stat().st_size:
+        local.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Copying {path.name} from Drive to Colab's disk")
+        shutil.copyfile(path, local)
+    return local
 
 
 def access_log(log_path: Path | None = None) -> list[dict]:

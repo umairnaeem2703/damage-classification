@@ -36,6 +36,8 @@ else:
     RUNS_DIR = _path("QUGS_RUNS_DIR", ROOT / "runs")
     RESULTS_DIR = _path("QUGS_RESULTS_DIR", ROOT / "results")
 CONFIGS_DIR = ROOT / "configs"
+# Reading the 1 GB cache from Drive joint by joint is slow, so Colab works on a copy on its own disk.
+COLAB_CACHE_DIR = Path("/content/qugs_cache")
 
 N_JOINTS = 30
 N_SCENARIOS = 31  # scenario 0 is undamaged; scenario j has bolts loosened at joint j
@@ -55,6 +57,21 @@ def set_seed(seed: int) -> None:
 
 def get_device() -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def find_table(name: str) -> Path | None:
+    """A results table from an earlier notebook: this machine's copy, or the one in the repository."""
+    for folder in (RESULTS_DIR, ROOT / "results"):
+        if (folder / "tables" / name).is_file():
+            return folder / "tables" / name
+    return None
+
+
+def require_table(name: str) -> Path:
+    path = find_table(name)
+    if path is None:
+        raise FileNotFoundError(f"{name} is missing: run notebook {name[:2]} to the end first")
+    return path
 
 
 def _shown(path: Path) -> str:

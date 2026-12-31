@@ -12,13 +12,14 @@ Each stage is one notebook. Run it, read the outputs, and decide whether to go o
 | 0 | (none) | environment, `qugs/` package, tests | done |
 | 1 | `notebooks/01_data.ipynb` | download, check, cache, first look | done |
 | 2 | `notebooks/02_p1_replication.ipynb` | the paper's protocol, 1 → 3 → 30 joints; max pooling as a sensitivity check | done |
-| 3 | `03_p2_replication`, `04_centralized` | train on the first 80 % of A; one 30-channel CNN | not written |
+| 3 | `notebooks/03_p2_replication.ipynb`, `notebooks/04_centralized.ipynb` | train on the first 80 % of A; one 30-channel CNN | written, not run yet |
 | 4 | `05_optuna` | hyperparameter search | not written |
 | 5 | `06_final` | 3 seeds, then the single test on Dataset B | not written |
 
-Notebook 02 stops twice and waits for you: read the curves, set `GO_TO_3_JOINTS` or `GO_TO_30_JOINTS` to `True`, and run on.
-Both are already `True` in the saved copy, which was run to the end.
-Finished joints are kept in `runs/`, so running a notebook again reloads them.
+The notebooks stop at each decision and wait for you: read the curves, set the `GO_…` variable to `True`, and run on.
+In notebook 02 they are already `True`, because the saved copy was run to the end.
+Finished networks are kept in `runs/`, so running a notebook again reloads them.
+Run the notebooks in order: 03 needs the tables of 02, and 04 needs those of 03.
 
 ## Setup
 
@@ -34,9 +35,21 @@ uv venv --seed --python 3.14 .venv
 
 With an NVIDIA GPU, install `requirements.txt` instead. In VS Code, pick `.venv` as the notebook kernel.
 
-**Colab.** Install the Jupyter and Google Colab extensions in VS Code, sign in, choose a Colab GPU kernel and run *Mount Google Drive to Server*.
-The first cell of each notebook then clones this repository (so push first) and keeps Colab's own PyTorch.
-The cache, runs and results go to `MyDrive/qugs/`; the raw text files stay on Colab's disk.
+### Colab
+
+Install the Jupyter and Google Colab extensions in VS Code and sign in. Then, for each notebook:
+
+1. **Commit and push.** Colab clones this repository from GitHub, so it only sees what is pushed.
+2. Open the notebook in VS Code, choose a Colab **GPU** kernel and run *Mount Google Drive to Server* before the first cell.
+3. Run the notebook. The first cell clones or updates the code and prints its version. Colab keeps its own PyTorch.
+4. **Copy the results back.** The notebook and its outputs are saved on the laptop, but tables and figures go to `MyDrive/qugs/results/`.
+   Copy them into `results/` here and commit them. Copy `MyDrive/qugs/runs/` into `runs/` too if you want to continue on the laptop.
+
+**Dataset A on Colab.** The first notebook that needs it downloads the 31 text files and builds the cache in `MyDrive/qugs/cache/`.
+To skip that, upload `A.npy` and `A.report.json` from the laptop's `data/cache/` (about 1 GB) into that Drive folder.
+Later sessions copy the cache from Drive to Colab's own disk, because reading it from Drive is slow.
+
+**Which machine?** Notebook 03 also runs on the laptop. Notebook 04 needs roughly a minute per epoch there, so use Colab for it.
 
 ## Data
 
@@ -60,11 +73,13 @@ To run a notebook from start to end on tiny synthetic data, without touching the
 .venv\Scripts\python tests\smoke_notebook.py notebooks\01_data.ipynb
 ```
 
+Add a folder at the end to keep the output. Use the same folder for 02, 03 and 04, in that order, because each reads the tables of the one before.
+
 ## Layout
 
 ```
 qugs/            config, data, frames, models, train, diagnostics, evaluate, plots
-configs/         paper.json (central.json and tuned.json come with notebooks 04 and 05)
+configs/         paper.json, central.json (tuned.json comes with notebook 05)
 notebooks/       one per stage, committed with their outputs
 tests/           fast checks on synthetic data
 results/         figures and tables for the report (written by the notebooks)
@@ -98,6 +113,20 @@ Notebook 02 repeats the training with max pooling as a sensitivity check (see [R
 Of the four that work, only ±0.3 starts with fewer than half of the second convolution's outputs saturated (about 30 %, against 52 % or more).
 All trials are in [results/tables/02_open_settings_joint01.csv](results/tables/02_open_settings_joint01.csv).
 
+### The centralized network
+
+This baseline is ours, not the paper's. [configs/central.json](configs/central.json) keeps the paper's frame, convolution layers, activation, pooling, loss, batch size and stopping rule. It changes:
+
+| Setting | Value | Reason |
+|---|---|---|
+| Inputs and outputs | 30 sensors, 31 classes (0 = undamaged) | one network for the whole structure |
+| Dense layers | 64, 64 | 10 neurons would be a narrow passage in front of 31 classes |
+| Optimizer | Adam, 0.001 | with the paper's learning-rate rule it stayed at chance on synthetic data |
+| Starting weights | uniform in ±0.1 | the first convolution adds up 30 sensors, so ±0.3 starts too large |
+
+The network has 171,071 parameters, against 2,614,500 for the 30 joint networks together. These settings were chosen on synthetic data only
+(see entry 3.1 of the [development log](log/development_log.md)), so check the training curves of notebook 04 before trusting the comparison.
+
 ## Results
 
 **Protocol P1 (notebook 02).** The frames of each Dataset A recording are split at random, half for training and half held out.
@@ -124,4 +153,4 @@ PoD, the probability of damage, is the share of a recording's frames that a join
 
 Tables: [metrics per joint](results/tables/02_joint_metrics.csv), [average against max pooling](results/tables/02_pooling_comparison.csv). All figures are in [results/figures/](results/figures/).
 
-Protocol P2, the centralized network, the Optuna search and the test on Dataset B have not been run yet.
+Protocol P2 (notebook 03), the centralized network (notebook 04), the Optuna search and the test on Dataset B have not been run yet.

@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import torch
 
-from qugs import config, diagnostics, frames, models, plots, train
+from qugs import config, diagnostics, evaluate, frames, models, plots, train
 
 
 def skewed_frames(n_per_class=64, seed=0):
@@ -190,3 +190,57 @@ def test_epoch_timing():
     model = models.init_weights(models.JointCNN())
     training, held_out = diagnostics.time_epoch(model, x, y, quick(), x[None], device=torch.device("cpu"))
     assert training > 0 and held_out > 0
+
+
+def test_central_network_trains_and_is_reloaded(tmp_path):
+    from synthetic import make_signals
+
+    data = frames.central_data(make_signals(2048), 128)
+    experiment = train.load_experiment("central")
+    experiment["train"]["max_epochs"] = 2
+    options = {"device": torch.device("cpu"), "runs_dir": tmp_path}
+    first, history = train.train_central(data, experiment, **options)
+    assert len(history) == 2 and "val_f1" in history
+    assert (tmp_path / "central_p2" / "seed0" / "central" / "model.pt").is_file()
+    calls = []
+    again, saved = train.train_central(data, experiment, on_epoch=calls.append, **options)
+    assert calls == [] and len(saved) == 2
+    x = torch.as_tensor(data.x_train[:16])
+    assert torch.equal(first(x), again(x))
+    # the curves' last validation point and the final evaluation are the same measurement
+    result = evaluate.evaluate_central(again, data.x_eval)
+    assert 1 - result["accuracy"] == pytest.approx(saved["val_error"].iloc[-1], abs=1e-5)
+    experiment["train"]["lr"] = 0.5
+    with pytest.raises(ValueError, match="other settings"):
+        train.train_central(data, experiment, **options)
+
+
+def test_time_split_check():
+    good = frames.split_p2(262144, 128, 1, 0)
+    assert diagnostics.check_time_split(diagnostics.Checks(), good, 128, 262144)
+    random = frames.split_p1(2048, 1, 0)
+    assert not diagnostics.check_time_split(diagnostics.Checks(), random, 128, 262144)
+
+
+def test_same_curves_check():
+    import pandas as pd
+
+    here = pd.DataFrame({"train_loss": [1.0, 0.8, 0.6]})
+    longer = pd.DataFrame({"train_loss": [1.001, 0.8, 0.6, 0.5]})
+    assert diagnostics.check_same_curves(diagnostics.Checks(), here, longer)
+    assert not diagnostics.check_same_curves(diagnostics.Checks(), here, here * 1.02)
+
+
+def test_p2_figures():
+    import pandas as pd
+    from synthetic import make_signals
+
+    signals = make_signals(8192)
+    fig = plots.p2_split(signals, 3, frames.p2_boundary(8192))
+    assert len(fig.axes[0].lines) == 2
+    history = pd.DataFrame({"epoch": [1, 2], "train_error": [0.2, 0.1], "val_error": [0.3, 0.7]})
+    grid = plots.error_grid({1: history, 2: history})
+    assert grid.axes[0].get_ylim()[1] >= 70
+    series = pd.Series([0.1, 0.2], index=[1, 2])
+    assert plots.paired_errors(series, series * 2, ("a", "b")).axes
+    plt.close("all")

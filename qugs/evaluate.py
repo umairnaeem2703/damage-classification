@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 
 import numpy as np
+import pandas as pd
 import torch
 from sklearn.metrics import confusion_matrix, f1_score, roc_auc_score
 from sklearn.utils.class_weight import compute_sample_weight
@@ -76,6 +77,86 @@ def evaluate_joint(model: torch.nn.Module, x_eval: np.ndarray, y_eval: np.ndarra
         "score": score.reshape(grid),
         "real": binary_metrics(y_eval, pred, score),
         "balanced": binary_metrics(y_eval, pred, score, balanced=True),
+    }
+
+
+def evaluate_central(model: torch.nn.Module, x_eval: np.ndarray) -> dict:
+    """Evaluate the centralized model on a (31, frames, sensors, frame_len) grid.
+
+    Besides the 31-class accuracy, each joint gets the same yes/no metrics as its own network would:
+    "damaged" means that the model chose this joint's class. The score is the margin over the best other class.
+    """
+    grid = x_eval.shape[:2]
+    pred, outputs = predict(model, x_eval.reshape(-1, *x_eval.shape[2:]))
+    y = np.repeat(np.arange(grid[0]), grid[1])
+    joints = {}
+    for joint in range(1, outputs.shape[1]):
+        score = outputs[:, joint] - np.delete(outputs, joint, axis=1).max(axis=1)
+        truth, chosen = (y == joint).astype(int), (pred == joint).astype(int)
+        joints[joint] = {
+            "pred": chosen.reshape(grid),
+            "score": score.reshape(grid),
+            "real": binary_metrics(truth, chosen, score),
+            "balanced": binary_metrics(truth, chosen, score, balanced=True),
+        }
+    return {
+        "pred": pred.reshape(grid),
+        "accuracy": float((pred == y).mean()),
+        "macro_f1": macro_f1(y, pred, outputs.shape[1]),
+        "confusion": confusion_matrix(y, pred, labels=range(outputs.shape[1])),
+        "joints": joints,
+    }
+
+
+def metric_row(result: dict) -> dict:
+    """The metrics of one joint on the real and the balanced mix, without the counts."""
+    return {
+        f"{mix}_{name}": value
+        for mix in ("real", "balanced")
+        for name, value in result[mix].items()
+        if name not in ("tn", "fp", "fn", "tp")
+    }
+
+
+def metric_table(results: dict[int, dict]) -> pd.DataFrame:
+    """One row per joint from the outputs of `evaluate_joint`, or from "joints" of `evaluate_central`."""
+    rows = {joint: metric_row(result) for joint, result in results.items()}
+    return pd.DataFrame.from_dict(rows, orient="index").rename_axis("joint")
+
+
+def metric_summary(table: pd.DataFrame) -> pd.DataFrame:
+    """Mean and SD over the joints of every metric, on both class mixes."""
+    metrics = ["accuracy", "precision", "recall", "f1", "macro_f1", "roc_auc", "fpr", "fnr"]
+    return pd.DataFrame(
+        {
+            f"{mix} mix, {statistic}": [getattr(table[f"{mix}_{m}"], statistic)() for m in metrics]
+            for mix in ("real", "balanced")
+            for statistic in ("mean", "std")
+        },
+        index=pd.Index(metrics, name="metric"),
+    )
+
+
+def pod_table(pod: np.ndarray) -> pd.DataFrame:
+    """The PoD map with its recording and joint names, for saving."""
+    recordings = ["U", *(f"D{joint}" for joint in range(1, len(pod)))]
+    return pd.DataFrame(pod, index=pd.Index(recordings, name="recording"), columns=range(1, pod.shape[1] + 1))
+
+
+def summarize(table: pd.DataFrame, pod: np.ndarray, watch: tuple[int, ...] = ()) -> dict:
+    """One column of a comparison: means over the 30 joints, then localization and false alarms.
+
+    `watch` lists joints whose PoD on the undamaged frame is shown as well.
+    """
+    localized, alarms = localization(pod), false_alarms(pod)
+    return {
+        "held-out error, balanced mix": 1 - table["balanced_accuracy"].mean(),
+        "held-out error, real mix": 1 - table["real_accuracy"].mean(),
+        **{f"{m}, real mix": table[f"real_{m}"].mean() for m in ("precision", "recall", "macro_f1", "roc_auc")},
+        "localized recordings (of 30)": sum(localized["correct"].values()),
+        "false alarms (of 900)": alarms["count"],
+        "false alarms on the undamaged frame": alarms["on undamaged structure"],
+        **{f"PoD of joint {joint} on the undamaged frame": pod[0, joint - 1] for joint in watch},
     }
 
 

@@ -184,11 +184,43 @@ def build_model(experiment: dict, **overrides) -> models.JointCNN:
     kwargs["output_activation"] = experiment["train"]["loss"] == "mse"
     kwargs.update(overrides)
     kwargs.setdefault("frame_len", experiment["frame_len"])
-    return models.init_weights(models.JointCNN(**kwargs), init_range)
+    network = models.CentralCNN if kwargs.get("in_channels", 1) > 1 else models.JointCNN
+    return models.init_weights(network(**kwargs), init_range)
 
 
-def run_dir(run_name: str, joint: int, seed: int, runs_dir: Path | None = None) -> Path:
-    return Path(runs_dir or config.RUNS_DIR) / run_name / f"seed{seed}" / f"joint{joint:02d}"
+def run_dir(run_name: str, joint: int | None, seed: int, runs_dir: Path | None = None) -> Path:
+    """runs/<run_name>/seed<seed>/joint<j>, or .../central for the centralized network (joint None)."""
+    folder = "central" if joint is None else f"joint{joint:02d}"
+    return Path(runs_dir or config.RUNS_DIR) / run_name / f"seed{seed}" / folder
+
+
+def _fit_or_reload(
+    out: Path, settings: dict, model: nn.Module, cfg: TrainConfig, data: frames.JointData, seed: int,
+    device: torch.device | None, on_epoch: Callable[[list[dict]], None] | None, watch: bool,
+) -> pd.DataFrame:
+    """Train `model` and save it in `out`, or load it if `out` holds a finished run with the same settings."""
+    settings = json.loads(json.dumps(settings))  # the form it will have when read back
+    if (out / "done.json").is_file():
+        saved = json.loads((out / "settings.json").read_text())
+        if saved != settings:
+            raise ValueError(f"{out} holds a run with other settings; choose a new run_name")
+        model.load_state_dict(torch.load(out / "model.pt", map_location="cpu", weights_only=True))
+        model.to(device or config.get_device()).eval()
+        return pd.read_csv(out / "history.csv")
+
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "settings.json").write_text(json.dumps(settings, indent=2))
+
+    def record(history: list[dict]) -> None:
+        pd.DataFrame(history).to_csv(out / "history.csv", index=False)
+        if on_epoch:
+            on_epoch(history)
+
+    held_out = (data.x_eval.reshape(-1, *data.x_eval.shape[2:]), data.y_eval.reshape(-1)) if watch else (None, None)
+    history = train_model(model, data.x_train, data.y_train, cfg, *held_out, seed, device, record)
+    torch.save({k: v.cpu() for k, v in model.state_dict().items()}, out / "model.pt")
+    (out / "done.json").write_text(json.dumps({"epochs": len(history)}))
+    return pd.DataFrame(history)
 
 
 def train_joint(
@@ -226,31 +258,40 @@ def train_joint(
         "train": asdict(cfg),
         "n_samples": int(signals.shape[-1]),
     }
-    settings = json.loads(json.dumps(settings))  # the form it will have when read back
-
     config.set_seed(seed * 1000 + joint)
     model = build_model(experiment)
-    if (out / "done.json").is_file():
-        saved = json.loads((out / "settings.json").read_text())
-        if saved != settings:
-            raise ValueError(f"{out} holds a run with other settings; choose a new run_name")
-        model.load_state_dict(torch.load(out / "model.pt", map_location="cpu", weights_only=True))
-        model.to(device or config.get_device()).eval()
-        return model, pd.read_csv(out / "history.csv"), data
+    return model, _fit_or_reload(out, settings, model, cfg, data, seed, device, on_epoch, watch), data
 
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "settings.json").write_text(json.dumps(settings, indent=2))
 
-    def record(history: list[dict]) -> None:
-        pd.DataFrame(history).to_csv(out / "history.csv", index=False)
-        if on_epoch:
-            on_epoch(history)
+def train_central(
+    data: frames.JointData,
+    experiment: dict,
+    seed: int = 0,
+    run_name: str | None = None,
+    device: torch.device | None = None,
+    on_epoch: Callable[[list[dict]], None] | None = None,
+    runs_dir: Path | None = None,
+    watch: bool = True,
+) -> tuple[nn.Module, pd.DataFrame]:
+    """Train (or reload) the centralized network on the frames of `frames.central_data` (protocol P2).
 
-    held_out = (data.x_eval.reshape(-1, experiment["frame_len"]), data.y_eval.reshape(-1)) if watch else (None, None)
-    history = train_model(model, data.x_train, data.y_train, cfg, *held_out, seed, device, record)
-    torch.save({k: v.cpu() for k, v in model.state_dict().items()}, out / "model.pt")
-    (out / "done.json").write_text(json.dumps({"epochs": len(history)}))
-    return model, pd.DataFrame(history), data
+    Saves the same files as `train_joint`, under runs/<run_name>/seed<seed>/central/.
+    """
+    cfg = TrainConfig(**experiment["train"])
+    if cfg.patience and not watch:
+        raise ValueError("early stopping on validation needs watch=True")
+    out = run_dir(run_name or f"{experiment['name']}_p2", None, seed, runs_dir)
+    settings = {
+        "protocol": "p2",
+        "seed": seed,
+        "frame_len": experiment["frame_len"],
+        "model": experiment["model"],
+        "train": asdict(cfg),
+        "training_frames": len(data.x_train),
+    }
+    config.set_seed(seed * 1000)
+    model = build_model(experiment)
+    return model, _fit_or_reload(out, settings, model, cfg, data, seed, device, on_epoch, watch)
 
 
 def train_joints(
@@ -296,7 +337,6 @@ def joint_table(results: dict[int, dict], stop_error: float | None = 0.01) -> pd
             "epochs": int(last["epoch"]),
             "reached target": stop_error is not None and last["train_error"] <= stop_error,
             "train_error": last["train_error"],
-            **{f"{mix}_{k}": v for mix in ("real", "balanced") for k, v in entry["result"][mix].items()
-               if k not in ("tn", "fp", "fn", "tp")},
+            **evaluate.metric_row(entry["result"]),
         }
     return pd.DataFrame.from_dict(rows, orient="index").rename_axis("joint")

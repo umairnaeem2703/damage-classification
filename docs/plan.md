@@ -1,6 +1,6 @@
 # Implementation plan: decentralized 1D CNNs on QUGS
 
-> **Status:** approved 26 December 2026. Stages 0 and 1 are done and notebook 02 is written; `README.md` tracks the state of each stage.
+> **Status:** approved 26 December 2026. Stages 0 to 2 are done and notebooks 03 and 04 are written; `README.md` tracks the state of each stage.
 
 ## Context
 

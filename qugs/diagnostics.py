@@ -15,7 +15,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from . import config, plots
+from . import config, frames, plots
 from .train import TrainConfig, forward_all, measure, train_model
 
 
@@ -47,6 +47,21 @@ def check_inputs(checks: Checks, x: np.ndarray, y: np.ndarray, name: str = "inpu
     counts = np.bincount(y)
     passed = finite and low >= -1.0 and high <= 1.0 and len(counts) > 1 and counts.min() == counts.max()
     return checks.record(name, passed, f"range [{low:.2f}, {high:.2f}], finite={finite}, per class {counts.tolist()}")
+
+
+def check_time_split(
+    checks: Checks, split: frames.Split, frame_len: int, n_samples: int, name: str = "split in time"
+) -> bool:
+    """P2: every training frame ends before the boundary, and every validation frame starts after it."""
+    rate = config.SAMPLING_RATE
+    boundary = frames.p2_boundary(n_samples)
+    training_end = (int(split.train_index[:, 1].max()) + 1) * frame_len
+    validation_start = int(split.eval_index.min()) * frame_len
+    return checks.record(
+        name, training_end <= boundary <= validation_start,
+        f"training uses 0 to {training_end / rate:.1f} s, validation {validation_start / rate:.1f} "
+        f"to {n_samples / rate:.1f} s of every recording",
+    )
 
 
 def expected_initial_loss(cfg: TrainConfig, n_outputs: int = 2) -> float:
@@ -163,7 +178,7 @@ def time_epoch(
     training = float(np.median([r["seconds"] for r in history[1:] or history]))
     if x_eval is None:
         return training, 0.0
-    held_out = torch.as_tensor(x_eval.reshape(-1, x_eval.shape[-1]), device=device)
+    held_out = torch.as_tensor(x_eval.reshape(-1, *x_eval.shape[2:]), device=device)
     start = time.perf_counter()
     forward_all(model, held_out).cpu()  # .cpu() waits for the GPU
     return training, time.perf_counter() - start
@@ -177,6 +192,20 @@ def estimate_runtime(
     for n, value in minutes.items():
         print(f"{n:>2} joint(s), {seeds} seed(s): at most {value:.1f} min")
     return minutes
+
+
+def check_same_curves(
+    checks: Checks, history, other, epochs: int = 10, tolerance: float = 0.005, name: str = "same curves on both machines"
+) -> bool:
+    """The same seed trained on two machines gives nearly the same training loss.
+
+    Rounding alone changes the loss by far less than the tolerance, while another seed or split changes
+    it by 1 % or more from the first epoch.
+    """
+    n = min(epochs, len(history), len(other))
+    here, there = history["train_loss"].to_numpy()[:n], other["train_loss"].to_numpy()[:n]
+    difference = float(np.max(np.abs(here - there) / there))
+    return checks.record(name, difference <= tolerance, f"training loss differs by at most {difference:.2%} in {n} epochs")
 
 
 class LiveCurves:

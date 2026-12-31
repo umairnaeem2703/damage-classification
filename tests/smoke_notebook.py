@@ -4,6 +4,8 @@
 
 Everything (data, cache, runs, results and the executed copy) goes to the scratch folder,
 a temporary one by default. Training is cut to 5 epochs, so the scores mean nothing.
+Notebooks 03 and 04 compare themselves with the notebook before them. They take its tables from the scratch
+folder, so run 02, 03 and 04 one after the other with the same one. Otherwise the committed tables are used.
 """
 
 import os
@@ -23,7 +25,8 @@ N_SAMPLES = 8192
 def main(notebook: Path, scratch: Path) -> None:
     signals = make_signals(N_SAMPLES)
     for dataset in "AB" if notebook.stem.startswith("01") else "A":  # B is not read before notebook 06
-        write_dataset(scratch / "raw", dataset, signals)
+        if not (scratch / "cache" / f"{dataset}.report.json").is_file():
+            write_dataset(scratch / "raw", dataset, signals)
     env = dict(
         os.environ,
         QUGS_N_SAMPLES=str(N_SAMPLES),

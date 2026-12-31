@@ -29,6 +29,12 @@ Phases are the stages of [docs/plan.md](../docs/plan.md). Newest phase last; add
 | 2.8 | Large gap between training and held-out error | None yet; P2 will test it | Open |
 | 2.9 | False alarms on the undamaged frame | None yet | Open |
 | 2.10 | Joint 25 missed the 1 % target | Reported as it is | Accepted |
+| 3.1 | The centralized network does not learn with the paper's learning-rate rule | Adam and starting weights within ±0.1 | Open until the real run |
+| 3.2 | 1 % training error can hide a weak class | Notebook 04 prints the weakest classes | Solved |
+| 3.3 | P1 and P2 differ in more than the split | Stated next to the comparison | Accepted |
+| 3.4 | The centralized network is slow on the laptop | Colab GPU | Open until the real run |
+| 3.5 | Reading the 1 GB cache from Google Drive is slow | Copied to Colab's disk first | Open until the real run |
+| 3.6 | First limit for comparing two machines was too loose | 0.5 % over 10 epochs | Solved |
 
 ## Phase 0: environment, package and tests
 
@@ -169,7 +175,60 @@ It stopped at 100 epochs with 1.22 % training error, after its learning rate had
 
 ## Phase 3: P2 and the centralized network
 
-Not started. Check first:
+Notebooks 03 and 04 are written and tested on synthetic data. No network has been trained on real data in this phase yet.
+All numbers below come from synthetic data and say nothing about performance on QUGS. *Source: session notes, unless a file is linked.*
+
+Two questions from phase 2 are answered by section 8 of notebook 03 once it has run:
 
 - whether held-out error rises under P2 (2.8)
 - whether joints 2, 29 and 30 still raise false alarms (2.9)
+
+**3.1 Settings of the centralized network (Open until the real run).**
+The plan was to change only the input and output layers. Trials used an easy synthetic task: noise in all 30 sensors plus a clear 90 Hz tone in the damaged joint's sensor,
+with 240 training frames per class. A simple rule (the sensor with the most 90 Hz energy) scores 100 %, so labels and sensors line up. Guessing gives 96.8 % error.
+
+| Training | Loss | Activation | Starting weights | Epochs | Training error | Validation error |
+|---|---|---|---|---|---|---|
+| Paper's rule | squared error | tanh | ±0.1 | 20 | 90.6 % | 97.0 % |
+| Paper's rule | squared error | tanh | ±0.2 | 9 | 93.9 % | 96.7 % |
+| Adam, 0.001 | cross-entropy | ReLU | He | 7 | 96.8 % | 96.8 % |
+| Adam, 0.001 | cross-entropy | tanh | Xavier | 8 | 53.2 % | 96.0 % |
+| Adam, 0.001 | cross-entropy | tanh | ±0.1 | 7 | 0.6 % | 11.0 % |
+| **Adam, 0.001 (used)** | **squared error** | **tanh** | **±0.1** | **6** | **0.6 %** | **1.4 %** |
+
+The first and last rows were run with two seeds. The other last-row run had 3.6 % validation error after 8 epochs. The other rows have one seed.
+Runs were cut off after 1.5 to 3.5 minutes, so the paper's rule might still learn with many more epochs.
+
+- *Chosen:* the setting closest to the paper that learned. Only the optimizer and the range of the starting weights change, besides the layer sizes.
+- *Why not ±0.3 as for the joints:* the first convolution now adds up 30 sensors. Already at ±0.2 the first loss is 3.2 instead of about 1.
+- *With few frames it only memorizes:* with 100 frames per class, validation stayed at chance for the paper's rule (±0.1) and for Adam with Xavier weights. The real set has 1,636 per class.
+- *If it fails on real data:* the settings may be changed using the validation frames of Dataset A, never Dataset B.
+
+*Source: [configs/central.json](../configs/central.json).*
+
+One idea about entry 2.2 was tested and **not confirmed**. A tanh network with zero biases is an odd function, so we suspected the missing biases of Xavier starts.
+On a synthetic two-class task (15 epochs, one seed), the size of the weights mattered more:
+
+| Weights | Zero biases | Random biases (±0.3) |
+|---|---|---|
+| Xavier | 43.6 % error | 50.1 % error |
+| ±0.3 | 14.9 % error | 3.8 % error |
+
+**3.2 A weak class can hide (Solved).**
+Training stops at 1 % error over all 31 classes, and that allows up to 31 % errors in a single one.
+In a trial that reached the target, only 73 % of the undamaged frames were recognized. Those errors are false alarms, so notebook 04 prints the undamaged class and the three weakest classes.
+
+**3.3 P1 against P2 (Accepted).**
+P2 trains on 1,636 frames per class and P1 on 1,024, because the split is 80/20 instead of 50/50.
+A higher held-out error under P2 would point to the split, but a lower one could simply come from more data. Notebook 03 says so next to the table, and the report must too.
+
+**3.4 Training time of the centralized network (Open until the real run).**
+One weight update takes 18 ms with 8 threads and 29 ms with 4 on the laptop, and an epoch has 2,114 updates.
+That gives about 45 to 75 s per epoch and up to 2 hours for 100 epochs, so this run belongs on a Colab GPU. The frames themselves are built from the real cache in 11 s and need 1 GB of memory.
+
+**3.5 Cache on Google Drive (Open until the real run).**
+Each joint reads 31 separate parts of the 1 GB array. On Colab the array is copied from Drive to the local disk first. A test covers the copy, but it has not run on Colab yet.
+
+**3.6 Comparing laptop and Colab (Solved).**
+Notebook 03 compares joint 1's training loss on both machines. The first limit was 5 %, but on a synthetic task another seed already differs by only 1.5 to 1.9 % in the first epoch.
+Rounding differences changed the loss by about 0.001 % after 12 epochs, so the limit is now 0.5 % over the first 10 epochs.

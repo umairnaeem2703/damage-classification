@@ -75,8 +75,20 @@ def test_constant_frame_becomes_zeros():
     assert np.array_equal(frames.scale_frames(np.full((2, 128), 0.3)), np.zeros((2, 128)))
 
 
-def test_central_frames_keep_time_and_sensor_order():
-    signals = make_signals(1024)
-    out = frames.central_frames(signals, 128)
-    assert out.shape == (31, 8, 30, 128)
-    assert np.array_equal(out[2, 5, 9], frames.scale_frames(signals[2, 9, 5 * 128 : 6 * 128]))
+def test_central_data_keeps_time_sensor_and_label():
+    signals = make_signals(2048)  # boundary at sample 1536: 12 training and 4 validation frames
+    central = frames.central_data(signals, 128)
+    assert central.x_train.shape == (31 * 12, 30, 128) and central.x_eval.shape == (31, 4, 30, 128)
+    assert np.bincount(central.y_train).tolist() == [12] * 31
+    assert (central.y_eval == np.arange(31)[:, None]).all()
+    assert central.y_train[2 * 12 + 5] == 2
+    assert np.array_equal(central.x_train[2 * 12 + 5, 9], frames.scale_frames(signals[2, 9, 5 * 128 : 6 * 128]))
+    assert np.array_equal(central.x_eval[30, 0, 0], frames.scale_frames(signals[30, 0, 1536:1664]))
+
+
+def test_central_and_joint_networks_are_validated_on_the_same_frames():
+    signals = make_signals(4096)
+    central = frames.central_data(signals, 128)
+    for joint in (1, 17):
+        own = frames.joint_data(signals, joint, 128, "p2", seed=0)
+        assert np.array_equal(central.x_eval[:, :, joint - 1], own.x_eval)

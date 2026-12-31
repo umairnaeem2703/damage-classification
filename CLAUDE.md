@@ -15,7 +15,7 @@ Call the process of watching and checking training **training diagnostics** ever
 ## Repository layout
 
 - `qugs/`: helper package (`config`, `data`, `frames`, `models`, `train`, `diagnostics`, `evaluate`, `plots`)
-- `configs/`: network and training settings as JSON (`paper.json`; `central.json` and `tuned.json` come with notebooks 04 and 05)
+- `configs/`: network and training settings as JSON (`paper.json`, `central.json`; `tuned.json` comes with notebook 05)
 - `notebooks/`: one per stage, committed with outputs
 - `tests/`: pytest checks on synthetic data, and `smoke_notebook.py`
 - `results/`: figures and tables for the report, committed

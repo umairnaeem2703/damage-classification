@@ -46,6 +46,13 @@ def p2_boundary(n_samples: int) -> int:
     return int(P2_TRAIN_SHARE * n_samples) // 512 * 512
 
 
+def p2_frame_numbers(n_samples: int, frame_len: int) -> tuple[np.ndarray, np.ndarray]:
+    """Frame numbers before the P2 boundary (training) and from it onwards (validation)."""
+    boundary = p2_boundary(n_samples)
+    first_eval = -(-boundary // frame_len)  # first frame that starts at or after the boundary
+    return np.arange(boundary // frame_len), np.arange(first_eval, n_samples // frame_len)
+
+
 @dataclass
 class Split:
     train_index: np.ndarray  # (n_train, 2): scenario, frame number
@@ -83,11 +90,9 @@ def split_p2(
 ) -> Split:
     """The main protocol: train on the first 80 % of each recording, validate on the last 20 %."""
     rng = np.random.default_rng([seed, joint])
-    boundary = p2_boundary(n_samples)
-    pools = [np.arange(boundary // frame_len)] * n_scenarios
-    first_eval = -(-boundary // frame_len)  # first frame that starts at or after the boundary
-    held_out = np.tile(np.arange(first_eval, n_samples // frame_len), (n_scenarios, 1))
-    return Split(*_balanced_training_set(pools, joint, rng), held_out)
+    training, validation = p2_frame_numbers(n_samples, frame_len)
+    held_out = np.tile(validation, (n_scenarios, 1))
+    return Split(*_balanced_training_set([training] * n_scenarios, joint, rng), held_out)
 
 
 def eval_labels(joint: int, shape: tuple[int, int]) -> np.ndarray:
@@ -119,10 +124,19 @@ def joint_data(signals: np.ndarray, joint: int, frame_len: int, protocol: str, s
     return JointData(x_train, split.train_labels, x_eval, eval_labels(joint, x_eval.shape[:2]))
 
 
-def central_frames(signals: np.ndarray, frame_len: int) -> np.ndarray:
-    """All 30 sensors together: (31, frames, 30, frame_len), each channel of a frame scaled alone."""
+def central_data(signals: np.ndarray, frame_len: int) -> JointData:
+    """P2 frames for the centralized network, cut at the same times as the joint networks' frames.
+
+    A frame holds all 30 sensors, each scaled alone, and its label is the recording: 0 undamaged,
+    j damaged at joint j. Every recording gives the same number of frames, so nothing is undersampled.
+    Shapes: x_train (n_train, 30, frame_len), x_eval (31, n_eval, 30, frame_len).
+    """
     scenarios, channels, samples = signals.shape
-    out = np.empty((scenarios, samples // frame_len, channels, frame_len), dtype=np.float32)
-    for s in range(scenarios):  # one recording at a time keeps the peak memory low
-        out[s] = scale_frames(cut_frames(np.asarray(signals[s]), frame_len)).swapaxes(0, 1)
-    return out
+    training, validation = p2_frame_numbers(samples, frame_len)
+    x_train = np.empty((scenarios, len(training), channels, frame_len), dtype=np.float32)
+    x_eval = np.empty((scenarios, len(validation), channels, frame_len), dtype=np.float32)
+    for s in range(scenarios):  # one recording at a time: all of them together need about 1 GB
+        scaled = scale_frames(cut_frames(np.asarray(signals[s]), frame_len)).swapaxes(0, 1)
+        x_train[s], x_eval[s] = scaled[training], scaled[validation]
+    y_train, y_eval = (np.repeat(np.arange(scenarios), len(part)) for part in (training, validation))
+    return JointData(x_train.reshape(-1, channels, frame_len), y_train, x_eval, y_eval.reshape(scenarios, -1))

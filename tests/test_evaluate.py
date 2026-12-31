@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import torch
 
 from qugs import evaluate
 
@@ -55,3 +56,45 @@ def test_central_pod():
 
 def test_mean_sd():
     assert evaluate.mean_sd([1.0, 2.0, 3.0]) == "2.0000 ± 1.0000"
+
+
+class FixedOutputs(torch.nn.Module):
+    """Reads its class outputs straight from the first samples of sensor 1."""
+
+    def __init__(self):
+        super().__init__()
+        self.unused = torch.nn.Parameter(torch.zeros(1))
+
+    def forward(self, x):
+        return x[:, 0, :31]
+
+
+def test_central_metrics_match_a_hand_count():
+    # 31 recordings, 4 frames each. All frames right, except that D2's last frame is called undamaged
+    # and one undamaged frame is called joint 5.
+    chosen = np.repeat(np.arange(31)[:, None], 4, axis=1)
+    chosen[2, 3], chosen[0, 0] = 0, 5
+    x = np.zeros((31, 4, 30, 40), np.float32)
+    for s, f in np.ndindex(31, 4):
+        x[s, f, 0, chosen[s, f]] = 1.0
+    result = evaluate.evaluate_central(FixedOutputs(), x)
+    assert np.array_equal(result["pred"], chosen)
+    assert result["accuracy"] == pytest.approx(122 / 124)
+    assert result["confusion"][2, 0] == 1 and result["confusion"][0, 5] == 1
+    two, five = result["joints"][2]["real"], result["joints"][5]["real"]
+    assert (two["tp"], two["fn"], two["fp"]) == (3, 1, 0)
+    assert (five["tp"], five["fn"], five["fp"]) == (4, 0, 1)
+    assert result["joints"][9]["real"]["roc_auc"] == 1.0
+
+    table = evaluate.metric_table(result["joints"])
+    assert list(table.index) == list(range(1, 31))
+    assert table.loc[2, "real_recall"] == 0.75 and "real_tp" not in table
+    summary = evaluate.metric_summary(table)
+    assert summary.loc["recall", "real mix, mean"] == pytest.approx((29 + 0.75) / 30)
+
+    pod = evaluate.central_pod(result["pred"])
+    column = evaluate.summarize(table, pod, watch=(5,))
+    assert column["localized recordings (of 30)"] == 30 and column["false alarms (of 900)"] == 0
+    assert column["PoD of joint 5 on the undamaged frame"] == 0.25
+    saved = evaluate.pod_table(pod)
+    assert saved.loc["U", 5] == 0.25 and saved.loc["D2", 2] == 0.75

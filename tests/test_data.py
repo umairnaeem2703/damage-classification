@@ -102,3 +102,29 @@ def test_dataset_b_guard(small):
             data.load_dataset_b([model], reason=reason, cache_dir=cache, log_path=log)
     data.load_dataset_b([model], reason="figure was cut off", cache_dir=cache, log_path=log)
     assert [e["reason"] for e in data.access_log(log)] == ["first and only test run", "figure was cut off"]
+
+
+def test_colab_reads_a_local_copy_of_the_drive_cache(small, monkeypatch):
+    tmp_path, signals = small
+    drive = tmp_path / "drive"
+    data.build_cache("A", tmp_path / "raw", drive / "cache")
+    monkeypatch.setattr(config, "DRIVE", drive)
+    monkeypatch.setattr(config, "COLAB_CACHE_DIR", tmp_path / "local")
+    data.load_signals("A", drive / "cache")
+    assert not (tmp_path / "local").exists()  # not on Colab: nothing is copied
+    monkeypatch.setattr(config, "DRIVE_MOUNTED", True)
+    loaded = data.load_signals("A", drive / "cache")
+    assert (tmp_path / "local" / "A.npy").is_file()
+    assert np.allclose(loaded, signals, rtol=1e-5)
+
+
+def test_tables_of_earlier_notebooks(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path / "results")
+    monkeypatch.setattr(config, "ROOT", tmp_path / "repo")
+    assert config.find_table("02_x.csv") is None
+    with pytest.raises(FileNotFoundError, match="notebook 02"):
+        config.require_table("02_x.csv")
+    for folder in ("repo/results", "results"):  # this machine's own copy wins
+        (tmp_path / folder / "tables").mkdir(parents=True)
+        (tmp_path / folder / "tables" / "02_x.csv").write_text("a")
+        assert config.require_table("02_x.csv") == tmp_path / folder / "tables" / "02_x.csv"

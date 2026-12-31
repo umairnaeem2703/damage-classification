@@ -43,5 +43,8 @@ def test_init_has_zero_biases():
         assert all((m.bias == 0).all() for m in model.modules() if hasattr(m, "bias") and m.bias is not None)
 
 
-def test_central_network_shape():
-    assert models.CentralCNN()(torch.zeros(3, 30, 128)).shape == (3, 31)
+def test_central_config_builds_the_central_network():
+    model = train.build_model(train.load_experiment("central"))
+    assert isinstance(model, models.CentralCNN)
+    assert model(torch.zeros(3, 30, 128)).shape == (3, 31)
+    assert models.count_parameters(model) == models.count_parameters(models.CentralCNN()) == 171071

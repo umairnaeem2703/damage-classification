@@ -112,7 +112,8 @@ def confusion(matrix: np.ndarray, labels: list[str], title: str) -> plt.Figure:
     fig, axis = plt.subplots(figsize=(size, size), layout="constrained")
     image = axis.imshow(share, cmap=SEQUENTIAL, vmin=0, vmax=1)
     axis.grid(False)
-    axis.set_xticks(range(len(labels)), labels, fontsize=7 if len(labels) > 5 else 9)
+    many = len(labels) > 5
+    axis.set_xticks(range(len(labels)), labels, fontsize=7 if many else 9, rotation=90 if many else 0)
     axis.set_yticks(range(len(labels)), labels, fontsize=7 if len(labels) > 5 else 9)
     axis.set_xlabel("predicted")
     axis.set_ylabel("true")
@@ -148,44 +149,82 @@ def training_curves(history, title: str = "") -> plt.Figure:
     return fig
 
 
+def p2_split(signals: np.ndarray, joint: int, boundary: int) -> plt.Figure:
+    """Vibration level of one sensor over each recording, with the P2 validation part shaded."""
+    second = config.SAMPLING_RATE
+    fig, axis = plt.subplots(figsize=(7.2, 2.6), layout="constrained")
+    for scenario, label, color in ((0, "undamaged", BLUE), (joint, f"damaged at joint {joint}", ORANGE)):
+        level = np.sqrt((frames.cut_frames(np.asarray(signals[scenario, joint - 1]), second) ** 2).mean(axis=1))
+        axis.plot(np.arange(len(level)) + 0.5, level, color=color, label=label)
+    end = signals.shape[-1] / second
+    axis.axvspan(boundary / second, end, color=GRID, zorder=0, linewidth=0)
+    axis.set_xlim(0, end)
+    axis.set_ylim(bottom=0)
+    top = axis.get_xaxis_transform()  # x in seconds, y as a share of the axis height
+    axis.text(boundary / second / 2, 0.06, "training", transform=top, ha="center", color=INK_SOFT)
+    axis.text((boundary / second + end) / 2, 0.06, "validation", transform=top, ha="center", color=INK_SOFT)
+    axis.set_xlabel("time in the recording (s)")
+    axis.set_ylabel("RMS per second (m/s²)")
+    fig.suptitle(f"Sensor {joint}: every recording is split at the same time", fontsize=10)
+    fig.legend(loc="outside lower center", ncols=2)
+    return fig
+
+
 def error_grid(histories: dict[int, object], stop_error: float | None = 0.01) -> plt.Figure:
-    """Training error per epoch, one small panel per joint on shared axes."""
+    """Training error per epoch, one small panel per joint on shared axes.
+
+    If the histories hold a validation error (balanced), it is drawn too.
+    """
     columns = min(6, len(histories))
     rows = -(-len(histories) // columns)
+    watched = all("val_error" in history for history in histories.values())
     fig, axes = plt.subplots(
         rows, columns, figsize=(1.7 * columns + 0.6, 1.35 * rows + 0.6), sharex=True, sharey=True,
         squeeze=False, layout="constrained",
     )
     for axis in axes.ravel()[len(histories):]:
         axis.set_visible(False)
+    highest = 0.0
     for axis, (joint, history) in zip(axes.ravel(), histories.items()):
-        axis.plot(history["epoch"], history["train_error"] * 100, color=BLUE)
+        axis.plot(history["epoch"], history["train_error"] * 100, color=BLUE, label="training")
+        highest = max(highest, history["train_error"].max())
+        if watched:
+            axis.plot(history["epoch"], history["val_error"] * 100, color=ORANGE, label="validation (balanced)")
+            highest = max(highest, history["val_error"].max())
         if stop_error is not None:
             axis.axhline(stop_error * 100, color=INK_SOFT, linewidth=0.8, linestyle="--")
         axis.set_title(f"Joint {joint}", fontsize=8)
     # The axes are shared, so the limit is set once, after every joint is drawn.
-    axes[0, 0].set_ylim(0, 105 * max(history["train_error"].max() for history in histories.values()) or 1)
+    axes[0, 0].set_ylim(0, 105 * highest or 1)
     fig.supxlabel("epoch", fontsize=9)
-    fig.supylabel("training error (%)", fontsize=9)
+    fig.supylabel("classification error (%)" if watched else "training error (%)", fontsize=9)
+    title = "Training and validation error per joint" if watched else "Training error per joint"
     if stop_error is not None:
-        fig.suptitle(f"Training error per joint (dashed: the {stop_error:.0%} stopping target)", fontsize=10)
+        title += f" (dashed: the {stop_error:.0%} stopping target)"
+    fig.suptitle(title, fontsize=10)
+    if watched:
+        fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside lower right", ncols=2)
+    return fig
+
+
+def paired_errors(first, second, labels: tuple[str, str], ylabel: str = "classification error (%)") -> plt.Figure:
+    """Two error rates (0 to 1) per joint, joined by a line. Both are series indexed by joint."""
+    fig, axis = plt.subplots(figsize=(7.2, 3), layout="constrained")
+    first, second = first * 100, second * 100
+    x = np.arange(len(first))
+    axis.vlines(x, first, second, color=AXIS, linewidth=1, zorder=1)
+    for values, label, color, marker, order in ((first, labels[0], BLUE, "o", 2), (second, labels[1], ORANGE, "D", 3)):
+        axis.scatter(x, values, s=36, color=color, marker=marker, edgecolor="white", linewidth=0.8, label=label,
+                     zorder=order, clip_on=False)
+    axis.set_xticks(x, first.index, fontsize=7)
+    axis.grid(axis="x", visible=False)
+    axis.set_ylim(bottom=0)
+    axis.set_xlabel("joint")
+    axis.set_ylabel(ylabel)
+    fig.legend(loc="outside upper right", ncols=2)
     return fig
 
 
 def joint_errors(table) -> plt.Figure:
     """Training against held-out error of every joint, both on the 1:1 class mix."""
-    fig, axis = plt.subplots(figsize=(7.2, 3), layout="constrained")
-    training, held_out = table["train_error"] * 100, (1 - table["balanced_accuracy"]) * 100
-    x = np.arange(len(table))
-    axis.vlines(x, training, held_out, color=AXIS, linewidth=1, zorder=1)
-    axis.scatter(x, training, s=36, color=BLUE, edgecolor="white", linewidth=0.8, label="training",
-                 zorder=2, clip_on=False)
-    axis.scatter(x, held_out, s=36, color=ORANGE, marker="D", edgecolor="white", linewidth=0.8,
-                 label="held-out (balanced)", zorder=3, clip_on=False)
-    axis.set_xticks(x, table.index, fontsize=7)
-    axis.grid(axis="x", visible=False)
-    axis.set_ylim(bottom=0)
-    axis.set_xlabel("joint")
-    axis.set_ylabel("classification error (%)")
-    fig.legend(loc="outside upper right", ncols=2)
-    return fig
+    return paired_errors(table["train_error"], 1 - table["balanced_accuracy"], ("training", "held-out (balanced)"))

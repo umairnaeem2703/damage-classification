@@ -1,0 +1,35 @@
+{
+  "name": "central",
+  "sources": {
+    "paper": "Same as configs/paper.json: frame_len, conv_channels, kernel_size, pool_size, activation, pooling, loss, target_low, batch_size, lr, max_epochs, stop_error",
+    "in_channels = 30, n_outputs = 31": "one network for all sensors; class 0 is the undamaged frame, class j is damage at joint j (our baseline, not in the paper)",
+    "dense = [64, 64]": "our choice: 10 neurons would be a narrow passage in front of 31 classes",
+    "optimizer = adam": "our choice, from trials on synthetic data only: with the paper's learning-rate rule this 31-class network stayed at chance, with Adam at the same rate it learned (log/development_log.md, 3.1)",
+    "init_range = 0.1": "our choice, from the same trials: the form is the paper's U(-a, a), but the first convolution now adds up 30 sensors, so a = 0.2 and more start too large (first loss 3.2 instead of about 1), and Xavier weights (tried with cross-entropy) only memorized the training frames"
+  },
+  "frame_len": 128,
+  "model": {
+    "in_channels": 30,
+    "n_outputs": 31,
+    "conv_channels": [64, 32],
+    "kernel_size": 41,
+    "pool_size": 2,
+    "dense": [64, 64],
+    "activation": "tanh",
+    "pooling": "avg",
+    "padding": "none",
+    "dropout": 0.0,
+    "batch_norm": false,
+    "init_range": 0.1
+  },
+  "train": {
+    "loss": "mse",
+    "target_low": 0.0,
+    "optimizer": "adam",
+    "lr": 0.001,
+    "batch_size": 24,
+    "max_epochs": 100,
+    "stop_error": 0.01,
+    "patience": null
+  }
+}
