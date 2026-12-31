@@ -1,0 +1,175 @@
+# Development log
+
+Problems met while building this project, what was done about each, and the numbers behind the decision.
+Phases are the stages of [docs/plan.md](../docs/plan.md). Newest phase last; add new entries under their phase.
+
+**Status:** *Solved*, *Accepted* (kept on purpose, to be stated in the report) or *Open*.
+**Sources:** files are linked. "Session notes" means the number was seen while working and no file in the repository holds it.
+
+## Overview
+
+| ID | Problem | Resolution | Status |
+|---|---|---|---|
+| 0.1 | No GPU, environment or data on the laptop | CPU build for testing, Colab planned for the large runs | Solved |
+| 0.2 | Pinned packages fit neither Python 3.11 nor 3.15 | Python 3.14 | Solved |
+| 0.3 | `uv` could not install Python in its default folder | Another install folder | Solved |
+| 0.4 | The paper leaves out several settings | Taken from the authors' demo code | Accepted |
+| 0.5 | Paper and authors' code disagree on pooling | Average pooling; max pooling checked in 2.7 | Accepted |
+| 0.6 | First-loss check failed on synthetic data | Zero-mean test data | Solved |
+| 0.7 | Integrity report could not be saved | Store a plain true/false value | Solved |
+| 1.1 | Google Drive refused 24 files of Dataset B | Browser download; notebook tolerates missing B files | Solved |
+| 1.2 | Notebook outputs showed local paths | Relative paths and a check before each commit | Solved |
+| 2.1 | Synthetic notebook test took 8 minutes | At most 5 epochs in that test | Solved |
+| 2.2 | Joint 1 did not learn (43.4 % training error) | Starting weights from ±0.3 instead of Xavier | Solved |
+| 2.3 | Overfit check failed at 500 epochs | Limit raised to 1,500 | Solved |
+| 2.4 | Batches of one frame were skipped | Bug fixed, test added | Solved |
+| 2.5 | ±0.5 weights saturated the second convolution | ±0.3 | Solved |
+| 2.6 | Training 30 joints one by one is slow | Three processes at a time | Solved |
+| 2.7 | Training error 0.84 %, paper 0.54 % | Max pooling tested; it does not explain the gap | Accepted |
+| 2.8 | Large gap between training and held-out error | None yet; P2 will test it | Open |
+| 2.9 | False alarms on the undamaged frame | None yet | Open |
+| 2.10 | Joint 25 missed the 1 % target | Reported as it is | Accepted |
+
+## Phase 0: environment, package and tests
+
+**0.1 No GPU, environment or data (Solved).**
+The laptop has an Intel Core 5 120U, 16 GB RAM and no NVIDIA GPU, although the early project notes assumed one.
+Requirements were split into a shared base with CPU and CUDA variants. Arrays are memory-mapped because free RAM is often under 4 GB.
+The report must name the hardware actually used.
+
+**0.2 Python version (Solved).**
+Python 3.11 is too old for the pinned NumPy, and `h5py==3.16.0` has no ready-made Windows package for 3.15.
+Python 3.14 was installed next to them, which kept every pinned version. *Source: session notes.*
+
+**0.3 Python install folder (Solved).**
+`uv` failed in its default folder, and files placed there from the desktop app were invisible to VS Code.
+Python now lives in `.uv-python` in the home folder. Do not delete that folder: `.venv` depends on it.
+
+**0.4 Settings missing from the paper (Accepted).**
+The paper does not give the activation or the update frequency. The authors' `CNN_Simple.zip` gives tanh, an update every 24 frames and targets of 0 and 1.
+That code is a general demo with other sizes (512-sample frames, kernel 73), so the report must say where these values come from.
+*Source: [configs/paper.json](../configs/paper.json).*
+
+**0.5 Pooling conflict (Accepted).**
+The proposal assumed the paper does not report pooling, but its Appendix A describes averaging. The authors' code sets max pooling.
+The replication follows the paper. Entry 2.7 measures the difference.
+
+**0.6 First-loss check on synthetic data (Solved).**
+The check failed because the synthetic test signals were not centred on zero. The network was fine:
+on zero-mean signals its first loss was 0.998 to 1.020 (expected 1.0), and it memorised 64 frames in 33 epochs. *Source: session notes.*
+
+**0.7 Integrity report (Solved).**
+The 1024 Hz check returned a NumPy value that JSON cannot store. Notebook 01 would have stopped after parsing all of Dataset A.
+Synthetic testing caught it before the real run.
+
+## Phase 1: data
+
+**1.1 Google Drive refused downloads (Solved).**
+After all 31 files of Dataset A and 7 of 31 of Dataset B, Drive refused the other 24, most likely because of its download limit.
+
+- The download now retries, resumes partial files, and skips a refused file instead of stopping.
+- Notebook 01 can finish with Dataset A alone, since B is only needed in the final test.
+- The 24 files were downloaded in a browser.
+
+**Result:** 31 of 31 files pass every check in both sets (262,144 rows, 30 channels, 1024 Hz, no missing values, no flat channel).
+*Source: [notebook 01](../notebooks/01_data.ipynb).*
+
+**1.2 Local paths in a public repository (Solved).**
+Two cells of notebook 01 printed full paths with the Windows username. The code now prints relative paths, and the commit was amended before it was pushed.
+`CLAUDE.md` has a search command to run before every commit.
+
+## Phase 2: replication under protocol P1
+
+**2.1 Slow synthetic test (Solved).**
+The notebook test took 8 minutes. It now trains for at most 5 epochs, because it only checks that the notebook runs. *Source: session notes.*
+
+**2.2 Joint 1 did not learn (Solved).**
+With Xavier starting weights the loss barely moved, so the paper's rule (×0.7 whenever the loss does not fall) cut the learning rate from 0.0013 to about 0.00005 by epoch 25.
+
+*Was it the data?* No. The same network and frames learned with other learning rates (one seed, session notes):
+
+| Learning rate | Epochs | Training error | Held-out error, balanced |
+|---|---|---|---|
+| Paper's rule | 100 | 43.4 % | 51.0 % |
+| Constant 0.001 | 75 | 6.5 % | 11.7 % |
+| Constant 0.005 | 41 | 0.9 % | 7.7 % |
+| Adam, 0.001 | 14 | 0.6 % | 4.6 % |
+
+*Which open setting fixes it?* 25 trials on joint 1 with the paper's rule, judged on training error only ([all trials](../results/tables/02_open_settings_joint01.csv)):
+
+| Setting | Seeds | Training error | Epochs |
+|---|---|---|---|
+| Xavier; update every 1, 4, 8, 24 or 128 frames | 1 each | 43.4–43.5 % | 100 |
+| Weights within ±0.05 or ±0.1 | 1 each | 49.9–50.5 % | 100 |
+| Weights within ±0.3, ±0.4, ±0.5 or ±0.7 | 3 each | 0.5–1.0 % | 19–34 |
+| Max pooling, Xavier | 3 | 0.6–0.8 % | 3–6 |
+
+The paper draws weights from U(−*a*, *a*) without giving *a*, so a wider range agrees with it. Changing the pooling would not.
+After entry 2.5 the choice was ±0.3:
+
+| Joint 1 | Xavier | ±0.5 | **±0.3 (used)** |
+|---|---|---|---|
+| Epochs | 100 | 26 | **31** |
+| Training error | 43.4 % | 0.88 % | **0.98 %** |
+| Held-out error, balanced | 51.0 % | 9.9 % | **5.4 %** |
+
+**2.3 Overfit check (Solved).**
+Memorising 64 frames reached only 96.9 % after 500 epochs (98 % required), for the same reason as 2.2. The limit was raised to 1,500 epochs and the 98 % kept.
+With Xavier weights it then passed at epoch 997; with ±0.3 it needs 37.
+
+**2.4 Skipped batches (Solved).**
+The training loop skipped every batch of one frame, so updating after each frame would have trained nothing. Only a leftover single frame is skipped now, and a test covers it.
+It was found before the update-frequency trials, so they are not affected.
+
+**2.5 Saturated units (Solved).**
+±0.5 was chosen first, but 65–67 % of the second convolution's outputs then started saturated, above the 50 % limit of our own check.
+The limit was not loosened. ±0.3 passes it: 30 % at the start and 38 % after training.
+
+**2.6 Training time (Solved).**
+One epoch takes 1.2 s with 12 CPU threads and 1.0 s with 4, so extra threads do not help.
+Three processes with 3 threads each trained the 27 remaining joints, plus the repeat below, in 471 s. One at a time was estimated at 20 to 25 minutes.
+Joint 1 trained again this way had the same epochs and training error, with weights within 0.000001. *Source: session notes.*
+
+**2.7 Gap to the paper's training error (Accepted).**
+All 30 joints were trained again with max pooling and nothing else changed (one seed):
+
+| Mean over 30 joints | Average (main) | Max (check) | Paper |
+|---|---|---|---|
+| Training error | 0.84 % | 0.83 % | 0.54 % |
+| Joints reaching 1 % | 29 | 30 | |
+| Held-out error, balanced | 9.8 % | 12.4 % | |
+| Held-out error, real mix | 10.5 % | 12.8 % | |
+| Localization | 30 of 30 | 30 of 30 | |
+| False alarms | 23 of 900 | 19 of 900 | |
+
+Pooling does not explain the gap. Training stops as soon as a joint gets below 1 %, so most joints end just under it.
+Average pooling stays the main replication. The ±0.3 range was chosen with average pooling, which may favour it.
+*Source: [comparison table](../results/tables/02_pooling_comparison.csv).*
+
+**2.8 Held-out error (Open).**
+Mean training error is 0.84 % but held-out error is 9.8 %, from 2.4 % (joint 28) to 20.5 % (joint 30).
+Precision on the real 1:30 mix is 0.26, because undamaged frames are 30 times more common.
+Nothing was tuned on this, since P1's held-out frames are its test set. P1 is also the optimistic protocol; notebook 03 (P2) is the stricter test.
+*Source: [metrics per joint](../results/tables/02_joint_metrics.csv).*
+
+**2.9 False alarms (Open).**
+The networks of joints 2, 29 and 30 call the undamaged frame damaged:
+
+| PoD on the undamaged frame (limit 0.5) | Joint 2 | Joint 29 | Joint 30 |
+|---|---|---|---|
+| Average pooling | 0.70 | 0.76 | 0.59 |
+| Max pooling | 0.57 | 0.67 | 0.45 |
+
+With average pooling, 8 of the 23 false alarms are these joints confusing the recordings U, D2, D29 and D30.
+Loosening may change the signal little there, or the recordings may share test conditions. Neither has been tested.
+*Source: [PoD map](../results/tables/02_pod_map.csv).*
+
+**2.10 Joint 25 (Accepted).**
+It stopped at 100 epochs with 1.22 % training error, after its learning rate had fallen to 0.00012. With max pooling it reached the target in 19 epochs.
+
+## Phase 3: P2 and the centralized network
+
+Not started. Check first:
+
+- whether held-out error rises under P2 (2.8)
+- whether joints 2, 29 and 30 still raise false alarms (2.9)

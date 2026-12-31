@@ -1,0 +1,16 @@
+measure,average pooling,max pooling
+training error,0.008382161458333334,0.008251953125
+joints that reached the target,29.0,30.0
+epochs (median),27.5,16.0
+"held-out error, balanced mix",0.09822374131945721,0.12357259114584984
+"held-out error, real mix",0.10508862567204291,0.12826675907258067
+"precision, real mix",0.2565429074686535,0.21015172507785027
+"recall, real mix",0.9091145833333333,0.8814453125
+"macro_f1, real mix",0.6669211671774031,0.6312181456332127
+"roc_auc, real mix",0.9586443535486858,0.9404414325290256
+localized recordings,30.0,30.0
+false alarms,23.0,19.0
+false alarms on the undamaged frame,3.0,2.0
+PoD of joint 2 on the undamaged frame,0.703125,0.572265625
+PoD of joint 29 on the undamaged frame,0.7587890625,0.671875
+PoD of joint 30 on the undamaged frame,0.5908203125,0.4462890625

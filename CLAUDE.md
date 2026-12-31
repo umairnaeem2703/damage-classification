@@ -19,6 +19,7 @@ Call the process of watching and checking training **training diagnostics** ever
 - `notebooks/`: one per stage, committed with outputs
 - `tests/`: pytest checks on synthetic data, and `smoke_notebook.py`
 - `results/`: figures and tables for the report, committed
+- `log/development_log.md`: problems, resolutions and their metrics, by phase; add to it as each stage is built
 - `docs/`: proposal, plan, presentation notes, Q&A, `resources.md` (data links); `docs/papers/`, `docs/course/`
 - `presentation/`: the project presentation (.pptx)
 - `reference/`: third-party reference notebook (not to be extended)
