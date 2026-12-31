@@ -1,0 +1,12 @@
+# Environment for a CPU-only machine, used for testing (Python 3.14, Windows)
+# Create:  uv venv --seed --python 3.14 .venv
+# Install: .venv\Scripts\python -m pip install -r requirements-cpu.txt
+
+# PyTorch CPU wheels, same version as the GPU environment
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.14.1+cpu
+
+-r requirements-base.txt
+
+# Unit tests
+pytest==9.1.1

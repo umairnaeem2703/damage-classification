@@ -1,0 +1,25 @@
+# Pins shared by every environment (Python 3.14). PyTorch is pinned separately:
+# requirements.txt (NVIDIA GPU) and requirements-cpu.txt (CPU-only laptop).
+# On Colab, install this file only and keep Colab's own PyTorch.
+
+# Hyperparameter optimization
+optuna==5.0.0
+plotly==7.1.0
+
+# Data handling and plotting
+numpy==2.5.4
+scipy==1.18.1
+h5py==3.16.0
+pandas==3.1.1
+matplotlib==3.11.2
+seaborn==0.13.2
+tqdm==4.70.1
+
+# Evaluation metrics only (confusion matrix, F1, ROC-AUC); no classical ML models are used
+scikit-learn==1.9.1
+
+# Dataset download (Google Drive folders) and notebook tooling
+gdown==6.5.1
+ipykernel==7.4.0
+nbformat==5.11.1
+nbconvert==7.17.2

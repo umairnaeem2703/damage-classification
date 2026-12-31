@@ -1,0 +1,246 @@
+"""Training loop, the paper's learning-rate rule, early stopping and resume."""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+import pandas as pd
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from . import config, evaluate, frames, models
+
+
+@dataclass
+class TrainConfig:
+    loss: str = "mse"  # "mse" (Eq. 10 of the paper) or "cross_entropy"
+    target_low: float = 0.0  # MSE target of the wrong class; the right class is 1
+    optimizer: str = "paper"  # "paper" (gradient descent with the adaptive rate) or "adam"
+    lr: float = 0.001
+    lr_up: float = 1.05
+    lr_down: float = 0.7
+    batch_size: int = 24
+    max_epochs: int = 100
+    stop_error: float | None = 0.01  # stop at this training classification error
+    patience: int | None = None  # stop after this many epochs without a better validation F1
+
+
+class AdaptiveLR:
+    """The paper's rule: x1.05 if the training MSE fell in the last epoch, otherwise x0.7."""
+
+    def __init__(self, lr: float = 0.001, up: float = 1.05, down: float = 0.7):
+        self.lr, self.up, self.down = lr, up, down
+        self.previous: float | None = None
+
+    def step(self, loss: float) -> float:
+        if self.previous is not None:
+            self.lr *= self.up if loss < self.previous else self.down
+        self.previous = loss
+        return self.lr
+
+
+def sample_losses(outputs: torch.Tensor, y: torch.Tensor, cfg: TrainConfig) -> torch.Tensor:
+    """Loss of each sample. MSE is summed over the outputs, as in Eq. 10, not averaged."""
+    if cfg.loss == "mse":
+        targets = F.one_hot(y, outputs.shape[1]).to(outputs.dtype)
+        targets = targets * (1.0 - cfg.target_low) + cfg.target_low
+        return ((outputs - targets) ** 2).sum(dim=1)
+    if cfg.loss == "cross_entropy":
+        return F.cross_entropy(outputs, y, reduction="none")
+    raise ValueError(f"unknown loss {cfg.loss!r}")
+
+
+@torch.no_grad()
+def forward_all(model: nn.Module, x: torch.Tensor, batch_size: int = 1024) -> torch.Tensor:
+    model.eval()
+    return torch.cat([model(x[i : i + batch_size]) for i in range(0, len(x), batch_size)])
+
+
+def measure(model: nn.Module, x: torch.Tensor, y: torch.Tensor, cfg: TrainConfig, balanced: bool = False) -> dict:
+    """Mean loss, error and macro-F1. `balanced` weights the classes equally in loss and error."""
+    outputs = forward_all(model, x)
+    losses = sample_losses(outputs, y, cfg)
+    predictions = outputs.argmax(dim=1)
+    wrong = (predictions != y).float()
+    if balanced:
+        counts = torch.bincount(y, minlength=outputs.shape[1]).float()
+        weights = (1.0 / counts.clamp(min=1))[y]
+    else:
+        weights = torch.ones_like(losses)
+    weights = weights / weights.sum()
+    return {
+        "loss": float((losses * weights).sum()),
+        "error": float((wrong * weights).sum()),
+        "f1": evaluate.macro_f1(y.cpu().numpy(), predictions.cpu().numpy(), outputs.shape[1]),
+    }
+
+
+def train_model(
+    model: nn.Module,
+    x_train: np.ndarray,
+    y_train: np.ndarray,
+    cfg: TrainConfig,
+    x_val: np.ndarray | None = None,
+    y_val: np.ndarray | None = None,
+    seed: int = 0,
+    device: torch.device | None = None,
+    on_epoch: Callable[[list[dict]], None] | None = None,
+) -> list[dict]:
+    """Train in place and return one record per epoch.
+
+    Training loss and error are measured on the whole training set after each epoch.
+    Validation loss and error weight both classes equally, so they compare directly with
+    the training values; `val_f1` is the macro-F1 on the real class mix.
+    """
+    if cfg.patience and x_val is None:
+        raise ValueError("early stopping on validation needs validation frames")
+    device = device or config.get_device()
+    model.to(device)
+    x = torch.as_tensor(x_train, device=device)
+    y = torch.as_tensor(y_train, device=device)
+    if x_val is not None:
+        x_val = torch.as_tensor(x_val, device=device)
+        y_val = torch.as_tensor(y_val, device=device)
+
+    if cfg.optimizer == "paper":
+        optimizer = torch.optim.SGD(model.parameters(), lr=cfg.lr)
+        rule = AdaptiveLR(cfg.lr, cfg.lr_up, cfg.lr_down)
+    elif cfg.optimizer == "adam":
+        optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr)
+        rule = None
+    else:
+        raise ValueError(f"unknown optimizer {cfg.optimizer!r}")
+
+    shuffler = torch.Generator().manual_seed(seed)
+    history: list[dict] = []
+    best_f1, best_state, waited = -math.inf, None, 0
+    for epoch in range(1, cfg.max_epochs + 1):
+        start = time.perf_counter()
+        lr = optimizer.param_groups[0]["lr"]
+        model.train()
+        order = torch.randperm(len(x), generator=shuffler).to(device)
+        for i in range(0, len(x), cfg.batch_size):
+            batch = order[i : i + cfg.batch_size]
+            if len(batch) < 2:
+                continue  # batch normalization cannot use a single sample
+            optimizer.zero_grad()
+            losses = sample_losses(model(x[batch]), y[batch], cfg)
+            # The paper accumulates the sensitivities (a sum); Adam gets the usual mean.
+            (losses.sum() if cfg.optimizer == "paper" else losses.mean()).backward()
+            optimizer.step()
+
+        train = measure(model, x, y, cfg)
+        if not math.isfinite(train["loss"]):
+            raise FloatingPointError(f"training diverged at epoch {epoch}: loss is {train['loss']}")
+        record = {"epoch": epoch, "lr": lr, "train_loss": train["loss"], "train_error": train["error"]}
+        if x_val is not None:
+            val = measure(model, x_val, y_val, cfg, balanced=True)
+            record.update(val_loss=val["loss"], val_error=val["error"], val_f1=val["f1"])
+        record["seconds"] = time.perf_counter() - start
+        history.append(record)
+        if on_epoch:
+            on_epoch(history)
+
+        if rule:
+            optimizer.param_groups[0]["lr"] = rule.step(train["loss"])
+        if cfg.patience:
+            if record["val_f1"] > best_f1:
+                best_f1, waited = record["val_f1"], 0
+                best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            else:
+                waited += 1
+                if waited >= cfg.patience:
+                    break
+        if cfg.stop_error is not None and train["error"] <= cfg.stop_error:
+            break
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    model.eval()
+    return history
+
+
+def load_experiment(name: str) -> dict:
+    """A configuration from configs/<name>.json."""
+    return json.loads((config.CONFIGS_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def build_model(experiment: dict, **overrides) -> models.JointCNN:
+    """An initialized network for a configuration; `overrides` picks e.g. the central model's shape."""
+    kwargs = dict(experiment["model"])
+    for key in ("conv_channels", "dense"):
+        if key in kwargs:
+            kwargs[key] = tuple(kwargs[key])
+    kwargs["output_activation"] = experiment["train"]["loss"] == "mse"
+    kwargs.update(overrides)
+    kwargs.setdefault("frame_len", experiment["frame_len"])
+    return models.init_weights(models.JointCNN(**kwargs))
+
+
+def run_dir(run_name: str, joint: int, seed: int, runs_dir: Path | None = None) -> Path:
+    return Path(runs_dir or config.RUNS_DIR) / run_name / f"seed{seed}" / f"joint{joint:02d}"
+
+
+def train_joint(
+    signals: np.ndarray,
+    joint: int,
+    experiment: dict,
+    protocol: str,
+    seed: int = 0,
+    run_name: str | None = None,
+    device: torch.device | None = None,
+    on_epoch: Callable[[list[dict]], None] | None = None,
+    runs_dir: Path | None = None,
+) -> tuple[nn.Module, pd.DataFrame, frames.JointData]:
+    """Train (or reload) one joint's network. A finished joint is skipped after a disconnect.
+
+    Saves model.pt, history.csv (every epoch) and settings.json under
+    runs/<run_name>/seed<seed>/joint<j>/. Returns the model, the history and the data.
+    """
+    cfg = TrainConfig(**experiment["train"])
+    if protocol == "p1" and cfg.patience:
+        raise ValueError("P1's held-out frames are its test set, so they cannot drive early stopping")
+    data = frames.joint_data(signals, joint, experiment["frame_len"], protocol, seed)
+    out = run_dir(run_name or f"{experiment['name']}_{protocol}", joint, seed, runs_dir)
+    settings = {
+        "joint": joint,
+        "protocol": protocol,
+        "seed": seed,
+        "frame_len": experiment["frame_len"],
+        "model": experiment["model"],
+        "train": asdict(cfg),
+        "n_samples": int(signals.shape[-1]),
+    }
+    settings = json.loads(json.dumps(settings))  # the form it will have when read back
+
+    config.set_seed(seed * 1000 + joint)
+    model = build_model(experiment)
+    if (out / "done.json").is_file():
+        saved = json.loads((out / "settings.json").read_text())
+        if saved != settings:
+            raise ValueError(f"{out} holds a run with other settings; choose a new run_name")
+        model.load_state_dict(torch.load(out / "model.pt", map_location="cpu", weights_only=True))
+        model.to(device or config.get_device()).eval()
+        return model, pd.read_csv(out / "history.csv"), data
+
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "settings.json").write_text(json.dumps(settings, indent=2))
+
+    def record(history: list[dict]) -> None:
+        pd.DataFrame(history).to_csv(out / "history.csv", index=False)
+        if on_epoch:
+            on_epoch(history)
+
+    x_val = data.x_eval.reshape(-1, experiment["frame_len"])
+    history = train_model(
+        model, data.x_train, data.y_train, cfg, x_val, data.y_eval.reshape(-1), seed, device, record
+    )
+    torch.save({k: v.cpu() for k, v in model.state_dict().items()}, out / "model.pt")
+    (out / "done.json").write_text(json.dumps({"epochs": len(history)}))
+    return model, pd.DataFrame(history), data

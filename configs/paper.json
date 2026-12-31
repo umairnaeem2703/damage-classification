@@ -1,0 +1,35 @@
+{
+  "name": "paper",
+  "sources": {
+    "paper": "Abdeljaber et al. 2017: frame_len, conv_channels, kernel_size, pool_size, dense, 2 outputs, lr, lr_up, lr_down, max_epochs, stop_error (Section 6.1); pooling = avg (Appendix A); loss = summed squared error (Eq. 10)",
+    "activation = tanh": "authors' CNN_Simple.zip: 'fn 0' in CNNTestApp_conf.cnn and createConf.m (0 = tanh)",
+    "batch_size = 24": "authors' CNN_Simple.zip: 'update 24' in CNNTestApp_conf.cnn and main.m (weights updated every 24 frames)",
+    "target_low = 0": "authors' CNN_Simple.zip: generateCDF.m writes one-hot targets of 0 and 1",
+    "scaling to [-1, 1]": "authors' CNN_Simple.zip: normalize.m, per frame",
+    "conflict": "createConf.m ships 'ptype 0' (max pooling) for the authors' demo package, which also uses other sizes (512 samples, kernel 73). The paper's Appendix A says averaging, so this replication averages."
+  },
+  "frame_len": 128,
+  "model": {
+    "conv_channels": [64, 32],
+    "kernel_size": 41,
+    "pool_size": 2,
+    "dense": [10, 10],
+    "activation": "tanh",
+    "pooling": "avg",
+    "padding": "none",
+    "dropout": 0.0,
+    "batch_norm": false
+  },
+  "train": {
+    "loss": "mse",
+    "target_low": 0.0,
+    "optimizer": "paper",
+    "lr": 0.001,
+    "lr_up": 1.05,
+    "lr_down": 0.7,
+    "batch_size": 24,
+    "max_epochs": 100,
+    "stop_error": 0.01,
+    "patience": null
+  }
+}

@@ -1,0 +1,7 @@
+frame length,protocol,frames per recording,train damaged,train undamaged,held-out damaged,held-out undamaged
+128,P1,2048,1024,1024,1024,30720
+128,P2,2048,1636,1636,412,12360
+256,P1,1024,512,512,512,15360
+256,P2,1024,818,818,206,6180
+512,P1,512,256,256,256,7680
+512,P2,512,409,409,103,3090

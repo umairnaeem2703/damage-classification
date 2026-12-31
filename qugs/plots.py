@@ -1,0 +1,148 @@
+"""Report-ready figures. Each function returns a matplotlib figure; save_figure writes it."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import LinearSegmentedColormap
+from scipy.signal import welch
+
+from . import config, frames
+
+# Validated colour-blind-safe pair and a one-hue ramp for magnitudes.
+BLUE, ORANGE = "#257de0", "#f47230"
+INK, INK_SOFT, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+SEQUENTIAL = LinearSegmentedColormap.from_list(
+    "qugs_blue", ["#ffffff", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+)
+STYLE = {
+    "figure.facecolor": "white",
+    "figure.dpi": 100,
+    "savefig.dpi": 300,
+    "savefig.bbox": "tight",
+    "font.size": 9,
+    "text.color": INK,
+    "axes.titlesize": 10,
+    "axes.labelcolor": INK_SOFT,
+    "axes.edgecolor": AXIS,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.grid": True,
+    "grid.color": GRID,
+    "grid.linewidth": 0.6,
+    "xtick.color": INK_SOFT,
+    "ytick.color": INK_SOFT,
+    "legend.frameon": False,
+    "lines.linewidth": 1.5,
+}
+
+
+def set_style() -> None:
+    plt.rcParams.update(STYLE)
+
+
+def save_figure(fig: plt.Figure, name: str, directory: Path | None = None) -> Path:
+    path = Path(directory or config.RESULTS_DIR / "figures") / f"{name}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=300, bbox_inches="tight")
+    return path
+
+
+def raw_frames(signals: np.ndarray, joint: int, frame: int = 0, frame_len: int = 128) -> plt.Figure:
+    """One frame of sensor `joint`, undamaged and damaged: in m/s^2 and after scaling."""
+    ms = np.arange(frame_len) / config.SAMPLING_RATE * 1000
+    window = slice(frame * frame_len, (frame + 1) * frame_len)
+    fig, axes = plt.subplots(2, 2, figsize=(7.2, 4), sharex=True, sharey="col", layout="constrained")
+    rows = [(0, "undamaged", BLUE), (joint, f"damaged at joint {joint}", ORANGE)]
+    for (scenario, label, color), row in zip(rows, axes):
+        raw = np.asarray(signals[scenario, joint - 1, window])
+        for axis, values in zip(row, (raw, frames.scale_frames(raw))):
+            axis.plot(ms, values, color=color)
+        row[0].set_ylabel(f"{label}\n(m/s²)")
+        row[1].set_ylabel("scaled")
+    axes[0, 0].set_title("Raw acceleration")
+    axes[0, 1].set_title("Scaled to [-1, 1]")
+    for axis in axes[1]:
+        axis.set_xlabel("time (ms)")
+    fig.suptitle(f"Sensor {joint}, frame {frame}")
+    return fig
+
+
+def spectra(signals: np.ndarray, joints: list[int]) -> plt.Figure:
+    """Welch power spectra of each joint's own sensor, undamaged against damaged."""
+    fig, axes = plt.subplots(
+        len(joints), 1, figsize=(7.2, 2.2 * len(joints)), sharex=True, squeeze=False, layout="constrained"
+    )
+    for axis, joint in zip(axes[:, 0], joints):
+        for scenario, label, color in ((0, "undamaged", BLUE), (joint, "damaged at this joint", ORANGE)):
+            f, power = welch(np.asarray(signals[scenario, joint - 1]), fs=config.SAMPLING_RATE, nperseg=1024)
+            axis.semilogy(f, power, color=color, label=label, linewidth=1.2)
+        axis.set_title(f"Joint {joint}")
+        axis.set_ylabel("PSD ((m/s²)²/Hz)")
+    axes[0, 0].legend()
+    axes[-1, 0].set_xlabel("frequency (Hz)")
+    return fig
+
+
+def scenario_heatmap(
+    values: np.ndarray, title: str, label: str, joints: list[int] | None = None, vmax: float | None = None
+) -> plt.Figure:
+    """A (31 recordings x sensors or joint models) map, e.g. channel RMS or the PoD map."""
+    joints = list(joints or range(1, values.shape[1] + 1))
+    width = max(3.0, 0.2 * len(joints) + 2.0)
+    fig, axis = plt.subplots(figsize=(width, 6.0), layout="constrained")
+    image = axis.imshow(values, cmap=SEQUENTIAL, vmin=0, vmax=vmax, aspect="auto")
+    axis.grid(False)
+    axis.set_xticks(range(len(joints)), joints, fontsize=7)
+    axis.set_yticks(range(len(values)), ["U", *(f"D{j}" for j in range(1, len(values)))], fontsize=7)
+    axis.set_xlabel("joint")
+    axis.set_ylabel("recording")
+    axis.set_title(title)
+    fig.colorbar(image, ax=axis, label=label, shrink=0.8)
+    return fig
+
+
+def confusion(matrix: np.ndarray, labels: list[str], title: str) -> plt.Figure:
+    """Row-normalized confusion matrix; the counts are written in for small matrices."""
+    matrix = np.asarray(matrix, dtype=float)
+    share = matrix / np.clip(matrix.sum(axis=1, keepdims=True), 1e-12, None)
+    size = max(3.2, 0.2 * len(labels) + 1.5)
+    fig, axis = plt.subplots(figsize=(size, size), layout="constrained")
+    image = axis.imshow(share, cmap=SEQUENTIAL, vmin=0, vmax=1)
+    axis.grid(False)
+    axis.set_xticks(range(len(labels)), labels, fontsize=7 if len(labels) > 5 else 9)
+    axis.set_yticks(range(len(labels)), labels, fontsize=7 if len(labels) > 5 else 9)
+    axis.set_xlabel("predicted")
+    axis.set_ylabel("true")
+    axis.set_title(title)
+    if len(labels) <= 5:
+        for (i, j), value in np.ndenumerate(matrix):
+            axis.text(j, i, f"{value:,.0f}\n{share[i, j]:.1%}", ha="center", va="center",
+                      color="white" if share[i, j] > 0.5 else INK)
+    fig.colorbar(image, ax=axis, label="share of the true class", shrink=0.8)
+    return fig
+
+
+def training_curves(history, title: str = "") -> plt.Figure:
+    """Loss, error and learning rate per epoch, each on its own axis."""
+    records = history.to_dict("records") if hasattr(history, "to_dict") else list(history)
+    epochs = [r["epoch"] for r in records]
+    marker = "o" if len(records) < 3 else None
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 2.8), layout="constrained")
+    for axis, key, name in zip(axes[:2], ("loss", "error"), ("Loss per frame", "Classification error")):
+        axis.plot(epochs, [r[f"train_{key}"] for r in records], color=BLUE, label="training", marker=marker)
+        if records and f"val_{key}" in records[0]:
+            axis.plot(epochs, [r[f"val_{key}"] for r in records], color=ORANGE,
+                      label="validation (balanced)", marker=marker)
+            axis.legend()
+        axis.set_title(name)
+        axis.set_ylim(bottom=0)
+    axes[2].plot(epochs, [r["lr"] for r in records], color=BLUE, marker=marker)
+    axes[2].set_title("Learning rate")
+    for axis in axes:
+        axis.set_xlabel("epoch")
+    if title:
+        fig.suptitle(title)
+    return fig
