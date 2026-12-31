@@ -244,3 +244,19 @@ def test_p2_figures():
     series = pd.Series([0.1, 0.2], index=[1, 2])
     assert plots.paired_errors(series, series * 2, ("a", "b")).axes
     plt.close("all")
+
+
+def test_run_with_fewer_training_frames_is_kept_apart(tmp_path):
+    signals = np.random.default_rng(0).standard_normal((31, 30, 2048)).astype(np.float32)
+    experiment = train.load_experiment("paper")
+    experiment["train"]["max_epochs"] = 1
+    options = {"device": torch.device("cpu"), "runs_dir": tmp_path}
+    train.train_joints(signals, [5], experiment, "p2", **options)
+    settings = (tmp_path / "paper_p2" / "seed0" / "joint05" / "settings.json").read_text()
+    assert "per_class" not in settings  # the form of the runs made before this option existed
+    with pytest.raises(ValueError, match="other settings"):
+        train.train_joints(signals, [5], experiment, "p2", per_class=8, **options)
+    small = train.train_joints(signals, [5], experiment, "p2", per_class=8, run_name="small", **options)
+    assert len(small[5]["history"]) == 1
+    _, _, data = train.train_joint(signals, 5, experiment, "p2", per_class=8, run_name="small", **options)
+    assert len(data.x_train) == 16

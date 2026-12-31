@@ -31,9 +31,9 @@ Phases are the stages of [docs/plan.md](../docs/plan.md). Newest phase last; add
 | 2.10 | Joint 25 missed the 1 % target | Reported as it is | Accepted |
 | 3.1 | The centralized network does not learn with the paper's learning-rate rule | Adam and starting weights within ±0.1 | Open until the real run |
 | 3.2 | 1 % training error can hide a weak class | Notebook 04 prints the weakest classes | Solved |
-| 3.3 | P1 and P2 differ in more than the split | Stated next to the comparison | Accepted |
+| 3.3 | P1 and P2 differ in more than the split | Extra P2 run with P1's training size | Open until the run |
 | 3.4 | The centralized network is slow on the laptop | Colab GPU | Open until the real run |
-| 3.5 | Reading the 1 GB cache from Google Drive is slow | Copied to Colab's disk first | Open until the real run |
+| 3.5 | Reading the 1 GB cache from Google Drive is slow | Copied to Colab's disk first | Solved |
 | 3.6 | First limit for comparing two machines was too loose | 0.5 % over 10 epochs | Solved |
 
 ## Phase 0: environment, package and tests
@@ -175,13 +175,15 @@ It stopped at 100 epochs with 1.22 % training error, after its learning rate had
 
 ## Phase 3: P2 and the centralized network
 
-Notebooks 03 and 04 are written and tested on synthetic data. On real data, only joint 1 has been trained so far (notebook 03, laptop CPU): 20 epochs, 0.92 % training error, 4.7 % validation error (balanced).
-The numbers in the entries below come from synthetic data and say nothing about performance on QUGS. *Source: session notes, unless a file is linked.*
+Notebook 03 has trained all 30 joints on real data (Colab, Tesla T4, one seed). Notebook 04 has only been tested on synthetic data.
+Unless an entry says otherwise, its numbers come from synthetic data and say nothing about performance on QUGS. *Source: session notes, unless a file is linked.*
 
-Two questions from phase 2 are answered by section 8 of notebook 03 once it has run:
+Two questions from phase 2, answered on real data by [notebook 03](../notebooks/03_p2_replication.ipynb):
 
-- whether held-out error rises under P2 (2.8)
-- whether joints 2, 29 and 30 still raise false alarms (2.9)
+- *Does held-out error rise under P2 (2.8)?* No. It fell from 9.8 % to 7.6 % (balanced), and in 28 of 30 joints. Entry 3.3 explains why this does not make P2 the easier test.
+- *Do joints 2, 29 and 30 still raise false alarms (2.9)?* Yes. Their PoD on the undamaged frame is 0.61, 0.67 and 0.55.
+  P2 has 12 false alarms against 23 under P1, and all 12 also occurred under P1. All 30 damaged recordings are localized under both.
+  Every damaged joint has a PoD of at least 0.85 and no undamaged one exceeds 0.72, so the 0.5 limit decides here. It stays at 0.5 as proposed.
 
 **3.1 Settings of the centralized network (Open until the real run).**
 The plan was to change only the input and output layers. Trials used an easy synthetic task: noise in all 30 sensors plus a clear 90 Hz tone in the damaged joint's sensor,
@@ -218,17 +220,19 @@ On a synthetic two-class task (15 epochs, one seed), the size of the weights mat
 Training stops at 1 % error over all 31 classes, and that allows up to 31 % errors in a single one.
 In a trial that reached the target, only 73 % of the undamaged frames were recognized. Those errors are false alarms, so notebook 04 prints the undamaged class and the three weakest classes.
 
-**3.3 P1 against P2 (Accepted).**
+**3.3 P1 against P2 (Open until the run).**
 P2 trains on 1,636 frames per class and P1 on 1,024, because the split is 80/20 instead of 50/50.
-A higher held-out error under P2 would point to the split, but a lower one could simply come from more data. Notebook 03 says so next to the table, and the report must too.
+A higher held-out error under P2 would have pointed to the split, but it came out lower, which could simply come from more data.
+Section 10 of notebook 03 therefore trains P2 again with 1,024 frames per class. From P1 to that run only the split changes, and from that run to the main P2 run only the training size.
 
 **3.4 Training time of the centralized network (Open until the real run).**
 One weight update takes 18 ms with 8 threads and 29 ms with 4 on the laptop, and an epoch has 2,114 updates.
 That gives about 45 to 75 s per epoch and up to 2 hours for 100 epochs, so this run belongs on a Colab GPU. The frames themselves are built from the real cache in 11 s and need 1 GB of memory.
 
-**3.5 Cache on Google Drive (Open until the real run).**
-Each joint reads 31 separate parts of the 1 GB array. On Colab the array is copied from Drive to the local disk first. A test covers the copy, but it has not run on Colab yet.
+**3.5 Cache on Google Drive (Solved).**
+Each joint reads 31 separate parts of the 1 GB array. On Colab the array is copied from Drive to the local disk first. A test covers the copy, and it worked in the Colab run.
 
 **3.6 Comparing laptop and Colab (Solved).**
 Notebook 03 compares joint 1's training loss on both machines. The first limit was 5 %, but on a synthetic task another seed already differs by only 1.5 to 1.9 % in the first epoch.
 Rounding differences changed the loss by about 0.001 % after 12 epochs, so the limit is now 0.5 % over the first 10 epochs.
+On real data, joint 1 passed with a difference that rounds to 0.00 %.

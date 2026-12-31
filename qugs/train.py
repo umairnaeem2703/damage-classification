@@ -234,6 +234,7 @@ def train_joint(
     on_epoch: Callable[[list[dict]], None] | None = None,
     runs_dir: Path | None = None,
     watch: bool = True,
+    per_class: int | None = None,
 ) -> tuple[nn.Module, pd.DataFrame, frames.JointData]:
     """Train (or reload) one joint's network. A finished joint is skipped after a disconnect.
 
@@ -241,13 +242,14 @@ def train_joint(
     runs/<run_name>/seed<seed>/joint<j>/. Returns the model, the history and the data.
     `watch=False` skips the held-out measurement after each epoch, which takes about half
     of the time. It only ever observes, so the trained model is the same either way.
+    `per_class` (P2 only) trains on that many frames of each class; give such a run its own `run_name`.
     """
     cfg = TrainConfig(**experiment["train"])
     if protocol == "p1" and cfg.patience:
         raise ValueError("P1's held-out frames are its test set, so they cannot drive early stopping")
     if cfg.patience and not watch:
         raise ValueError("early stopping on validation needs watch=True")
-    data = frames.joint_data(signals, joint, experiment["frame_len"], protocol, seed)
+    data = frames.joint_data(signals, joint, experiment["frame_len"], protocol, seed, per_class)
     out = run_dir(run_name or f"{experiment['name']}_{protocol}", joint, seed, runs_dir)
     settings = {
         "joint": joint,
@@ -258,6 +260,8 @@ def train_joint(
         "train": asdict(cfg),
         "n_samples": int(signals.shape[-1]),
     }
+    if per_class is not None:  # left out otherwise, so that earlier runs can still be reloaded
+        settings["per_class"] = per_class
     config.set_seed(seed * 1000 + joint)
     model = build_model(experiment)
     return model, _fit_or_reload(out, settings, model, cfg, data, seed, device, on_epoch, watch), data
@@ -305,6 +309,7 @@ def train_joints(
     runs_dir: Path | None = None,
     watch: bool = True,
     monitor: Callable[[int], Callable[[list[dict]], None]] | None = None,
+    per_class: int | None = None,
 ) -> dict[int, dict]:
     """Train (or reload) several joints one after the other and evaluate each on its held-out frames.
 
@@ -316,7 +321,7 @@ def train_joints(
         start = time.perf_counter()
         model, history, data = train_joint(
             signals, joint, experiment, protocol, seed, run_name, device,
-            monitor(joint) if monitor else None, runs_dir, watch,
+            monitor(joint) if monitor else None, runs_dir, watch, per_class,
         )
         result = evaluate.evaluate_joint(model, data.x_eval, data.y_eval)
         results[joint] = {"model": model, "history": history, "result": result}

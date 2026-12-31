@@ -12,7 +12,7 @@ Each stage is one notebook. Run it, read the outputs, and decide whether to go o
 | 0 | (none) | environment, `qugs/` package, tests | done |
 | 1 | `notebooks/01_data.ipynb` | download, check, cache, first look | done |
 | 2 | `notebooks/02_p1_replication.ipynb` | the paper's protocol, 1 → 3 → 30 joints; max pooling as a sensitivity check | done |
-| 3 | `notebooks/03_p2_replication.ipynb`, `notebooks/04_centralized.ipynb` | train on the first 80 % of A; one 30-channel CNN | 03 run for joint 1, 04 not run yet |
+| 3 | `notebooks/03_p2_replication.ipynb`, `notebooks/04_centralized.ipynb` | train on the first 80 % of A; one 30-channel CNN | 03 run except its section 10, 04 not run yet |
 | 4 | `05_optuna` | hyperparameter search | not written |
 | 5 | `06_final` | 3 seeds, then the single test on Dataset B | not written |
 
@@ -40,8 +40,8 @@ With an NVIDIA GPU, install `requirements.txt` instead. In VS Code, pick `.venv`
 Install the Jupyter and Google Colab extensions in VS Code and sign in. Then, for each notebook:
 
 1. **Commit and push.** Colab clones this repository from GitHub, so it only sees what is pushed.
-2. Open the notebook in VS Code, choose a Colab **GPU** kernel and run *Mount Google Drive to Server* before the first cell.
-3. Run the notebook. The first cell clones or updates the code and prints its version. Colab keeps its own PyTorch.
+2. Open the notebook in VS Code and choose a Colab **GPU** kernel. The first cell of notebook 03 mounts Google Drive. For the others, run *Mount Google Drive to Server* first.
+3. Run the notebook. The setup cell clones or updates the code. In notebooks 03 and 04 it also prints the code version. Colab keeps its own PyTorch.
 4. **Copy the results back.** The notebook and its outputs are saved on the laptop, but tables and figures go to `MyDrive/qugs/results/`.
    Copy them into `results/` here and commit them. Copy `MyDrive/qugs/runs/` into `runs/` too if you want to continue on the laptop.
 
@@ -153,4 +153,4 @@ PoD, the probability of damage, is the share of a recording's frames that a join
 
 Tables: [metrics per joint](results/tables/02_joint_metrics.csv), [average against max pooling](results/tables/02_pooling_comparison.csv). All figures are in [results/figures/](results/figures/).
 
-Protocol P2 (notebook 03), the centralized network (notebook 04), the Optuna search and the test on Dataset B have not been run yet.
+Protocol P2 (notebook 03) has been run on all 30 joints; its results will be added here once its section 10 is done. The centralized network (notebook 04), the Optuna search and the test on Dataset B have not been run yet.

@@ -92,3 +92,17 @@ def test_central_and_joint_networks_are_validated_on_the_same_frames():
     for joint in (1, 17):
         own = frames.joint_data(signals, joint, 128, "p2", seed=0)
         assert np.array_equal(central.x_eval[:, :, joint - 1], own.x_eval)
+
+
+def test_p2_with_fewer_training_frames():
+    full, reduced = (frames.split_p2(FULL, 128, 7, 0, per_class=n) for n in (None, 1024))
+    assert np.bincount(reduced.train_labels).tolist() == [1024, 1024]
+    assert np.array_equal(reduced.eval_index, full.eval_index)  # same validation frames
+    assert len(pairs(reduced.train_index)) == 2048  # no frame twice
+    assert set(reduced.train_index[reduced.train_labels == 1, 0]) == {7}
+    assert 7 not in reduced.train_index[reduced.train_labels == 0, 0]
+    # drawn from the whole training part, not only from its start
+    assert reduced.train_index[reduced.train_labels == 1, 1].max() > 1500
+    assert (reduced.train_index[:, 1] < 1636).all()
+    with pytest.raises(ValueError, match="only available under P2"):
+        frames.joint_data(make_signals(4096), 1, 128, "p1", 0, per_class=8)

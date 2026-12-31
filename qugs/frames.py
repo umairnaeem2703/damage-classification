@@ -60,13 +60,20 @@ class Split:
     eval_index: np.ndarray  # (scenarios, n_eval): held-out frame numbers of each recording
 
 
-def _balanced_training_set(pools: list[np.ndarray], joint: int, rng: np.random.Generator):
-    """Every damaged frame in the pool plus as many undamaged ones drawn from the other recordings."""
+def _balanced_training_set(
+    pools: list[np.ndarray], joint: int, rng: np.random.Generator, per_class: int | None = None
+):
+    """Every damaged frame in the pool plus as many undamaged ones drawn from the other recordings.
+
+    `per_class` keeps only that many damaged frames, drawn at random from the pool.
+    """
 
     def pairs(scenario: int) -> np.ndarray:
         return np.stack([np.full(len(pools[scenario]), scenario), pools[scenario]], axis=1)
 
     damaged = pairs(joint)
+    if per_class is not None:
+        damaged = damaged[rng.choice(len(damaged), size=per_class, replace=False)]
     others = np.concatenate([pairs(s) for s in range(len(pools)) if s != joint])
     undamaged = others[rng.choice(len(others), size=len(damaged), replace=False)]
     index = np.concatenate([damaged, undamaged])
@@ -86,13 +93,17 @@ def split_p1(n_frames: int, joint: int, seed: int, n_scenarios: int = config.N_S
 
 
 def split_p2(
-    n_samples: int, frame_len: int, joint: int, seed: int, n_scenarios: int = config.N_SCENARIOS
+    n_samples: int, frame_len: int, joint: int, seed: int, n_scenarios: int = config.N_SCENARIOS,
+    per_class: int | None = None,
 ) -> Split:
-    """The main protocol: train on the first 80 % of each recording, validate on the last 20 %."""
+    """The main protocol: train on the first 80 % of each recording, validate on the last 20 %.
+
+    `per_class` limits the training frames of each class, to compare with P1 at the same training size.
+    """
     rng = np.random.default_rng([seed, joint])
     training, validation = p2_frame_numbers(n_samples, frame_len)
     held_out = np.tile(validation, (n_scenarios, 1))
-    return Split(*_balanced_training_set([training] * n_scenarios, joint, rng), held_out)
+    return Split(*_balanced_training_set([training] * n_scenarios, joint, rng, per_class), held_out)
 
 
 def eval_labels(joint: int, shape: tuple[int, int]) -> np.ndarray:
@@ -110,13 +121,20 @@ class JointData:
     y_eval: np.ndarray  # (31, n_eval)
 
 
-def joint_data(signals: np.ndarray, joint: int, frame_len: int, protocol: str, seed: int) -> JointData:
-    """Training and held-out frames for one joint under protocol "p1" or "p2"."""
+def joint_data(
+    signals: np.ndarray, joint: int, frame_len: int, protocol: str, seed: int, per_class: int | None = None
+) -> JointData:
+    """Training and held-out frames for one joint under protocol "p1" or "p2".
+
+    `per_class` (P2 only) limits the training frames of each class.
+    """
+    if per_class is not None and protocol != "p2":
+        raise ValueError("per_class is only available under P2")
     frames = joint_frames(signals, joint, frame_len)
     if protocol == "p1":
         split = split_p1(frames.shape[1], joint, seed, frames.shape[0])
     elif protocol == "p2":
-        split = split_p2(signals.shape[-1], frame_len, joint, seed, frames.shape[0])
+        split = split_p2(signals.shape[-1], frame_len, joint, seed, frames.shape[0], per_class)
     else:
         raise ValueError(f"unknown protocol {protocol!r}: use 'p1' or 'p2'")
     x_train = frames[split.train_index[:, 0], split.train_index[:, 1]]
