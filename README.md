@@ -12,7 +12,7 @@ Each stage is one notebook. Run it, read the outputs, and decide whether to go o
 | 0 | (none) | environment, `qugs/` package, tests | done |
 | 1 | `notebooks/01_data.ipynb` | download, check, cache, first look | done |
 | 2 | `notebooks/02_p1_replication.ipynb` | the paper's protocol, 1 → 3 → 30 joints; max pooling as a sensitivity check | done |
-| 3 | `notebooks/03_p2_replication.ipynb`, `notebooks/04_centralized.ipynb` | train on the first 80 % of A; one 30-channel CNN | written, not run yet |
+| 3 | `notebooks/03_p2_replication.ipynb`, `notebooks/04_centralized.ipynb` | train on the first 80 % of A; one 30-channel CNN | 03 run for joint 1, 04 not run yet |
 | 4 | `05_optuna` | hyperparameter search | not written |
 | 5 | `06_final` | 3 seeds, then the single test on Dataset B | not written |
 

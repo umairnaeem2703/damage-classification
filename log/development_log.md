@@ -175,8 +175,8 @@ It stopped at 100 epochs with 1.22 % training error, after its learning rate had
 
 ## Phase 3: P2 and the centralized network
 
-Notebooks 03 and 04 are written and tested on synthetic data. No network has been trained on real data in this phase yet.
-All numbers below come from synthetic data and say nothing about performance on QUGS. *Source: session notes, unless a file is linked.*
+Notebooks 03 and 04 are written and tested on synthetic data. On real data, only joint 1 has been trained so far (notebook 03, laptop CPU): 20 epochs, 0.92 % training error, 4.7 % validation error (balanced).
+The numbers in the entries below come from synthetic data and say nothing about performance on QUGS. *Source: session notes, unless a file is linked.*
 
 Two questions from phase 2 are answered by section 8 of notebook 03 once it has run:
 
