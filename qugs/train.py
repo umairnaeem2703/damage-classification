@@ -7,7 +7,7 @@ import math
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 import numpy as np
 import pandas as pd
@@ -168,7 +168,10 @@ def train_model(
 
 def load_experiment(name: str) -> dict:
     """A configuration from configs/<name>.json."""
-    return json.loads((config.CONFIGS_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    experiment = json.loads((config.CONFIGS_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    if config.SMOKE_TEST:  # synthetic data: only check that the notebook runs
+        experiment["train"]["max_epochs"] = min(experiment["train"]["max_epochs"], 5)
+    return experiment
 
 
 def build_model(experiment: dict, **overrides) -> models.JointCNN:
@@ -197,15 +200,20 @@ def train_joint(
     device: torch.device | None = None,
     on_epoch: Callable[[list[dict]], None] | None = None,
     runs_dir: Path | None = None,
+    watch: bool = True,
 ) -> tuple[nn.Module, pd.DataFrame, frames.JointData]:
     """Train (or reload) one joint's network. A finished joint is skipped after a disconnect.
 
     Saves model.pt, history.csv (every epoch) and settings.json under
     runs/<run_name>/seed<seed>/joint<j>/. Returns the model, the history and the data.
+    `watch=False` skips the held-out measurement after each epoch, which takes about half
+    of the time. It only ever observes, so the trained model is the same either way.
     """
     cfg = TrainConfig(**experiment["train"])
     if protocol == "p1" and cfg.patience:
         raise ValueError("P1's held-out frames are its test set, so they cannot drive early stopping")
+    if cfg.patience and not watch:
+        raise ValueError("early stopping on validation needs watch=True")
     data = frames.joint_data(signals, joint, experiment["frame_len"], protocol, seed)
     out = run_dir(run_name or f"{experiment['name']}_{protocol}", joint, seed, runs_dir)
     settings = {
@@ -237,10 +245,57 @@ def train_joint(
         if on_epoch:
             on_epoch(history)
 
-    x_val = data.x_eval.reshape(-1, experiment["frame_len"])
-    history = train_model(
-        model, data.x_train, data.y_train, cfg, x_val, data.y_eval.reshape(-1), seed, device, record
-    )
+    held_out = (data.x_eval.reshape(-1, experiment["frame_len"]), data.y_eval.reshape(-1)) if watch else (None, None)
+    history = train_model(model, data.x_train, data.y_train, cfg, *held_out, seed, device, record)
     torch.save({k: v.cpu() for k, v in model.state_dict().items()}, out / "model.pt")
     (out / "done.json").write_text(json.dumps({"epochs": len(history)}))
     return model, pd.DataFrame(history), data
+
+
+def train_joints(
+    signals: np.ndarray,
+    joints: Iterable[int],
+    experiment: dict,
+    protocol: str,
+    seed: int = 0,
+    run_name: str | None = None,
+    device: torch.device | None = None,
+    runs_dir: Path | None = None,
+    watch: bool = True,
+    monitor: Callable[[int], Callable[[list[dict]], None]] | None = None,
+) -> dict[int, dict]:
+    """Train (or reload) several joints one after the other and evaluate each on its held-out frames.
+
+    `monitor(joint)` returns the `on_epoch` callback of that joint. Each entry of the result holds
+    the model, the history and the output of `evaluate.evaluate_joint`; the frames are not kept.
+    """
+    results = {}
+    for joint in joints:
+        start = time.perf_counter()
+        model, history, data = train_joint(
+            signals, joint, experiment, protocol, seed, run_name, device,
+            monitor(joint) if monitor else None, runs_dir, watch,
+        )
+        result = evaluate.evaluate_joint(model, data.x_eval, data.y_eval)
+        results[joint] = {"model": model, "history": history, "result": result}
+        print(
+            f"joint {joint:>2}: {len(history):>3} epochs, training error {history['train_error'].iloc[-1]:.2%}, "
+            f"held-out error {1 - result['balanced']['accuracy']:.2%} (balanced), "
+            f"{time.perf_counter() - start:.0f} s"
+        )
+    return results
+
+
+def joint_table(results: dict[int, dict], stop_error: float | None = 0.01) -> pd.DataFrame:
+    """One row per joint: how training ended, then held-out metrics on the real and the balanced mix."""
+    rows = {}
+    for joint, entry in results.items():
+        last = entry["history"].iloc[-1]
+        rows[joint] = {
+            "epochs": int(last["epoch"]),
+            "reached target": stop_error is not None and last["train_error"] <= stop_error,
+            "train_error": last["train_error"],
+            **{f"{mix}_{k}": v for mix in ("real", "balanced") for k, v in entry["result"][mix].items()
+               if k not in ("tn", "fp", "fn", "tp")},
+        }
+    return pd.DataFrame.from_dict(rows, orient="index").rename_axis("joint")

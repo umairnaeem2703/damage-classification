@@ -11,10 +11,13 @@ Each stage is one notebook. Run it, read the outputs, and decide whether to go o
 |---|---|---|---|
 | 0 | (none) | environment, `qugs/` package, tests | done |
 | 1 | `notebooks/01_data.ipynb` | download, check, cache, first look | done |
-| 2 | `02_p1_replication` | the paper's protocol, 1 → 3 → 30 joints | not written |
+| 2 | `notebooks/02_p1_replication.ipynb` | the paper's protocol, 1 → 3 → 30 joints | written, not run on the real data yet |
 | 3 | `03_p2_replication`, `04_centralized` | train on the first 80 % of A; one 30-channel CNN | not written |
 | 4 | `05_optuna` | hyperparameter search | not written |
 | 5 | `06_final` | 3 seeds, then the single test on Dataset B | not written |
+
+Notebook 02 stops twice and waits for you: read the curves, set `GO_TO_3_JOINTS` or `GO_TO_30_JOINTS` to `True`, and run on.
+Finished joints are kept in `runs/`, so running a notebook again reloads them.
 
 ## Setup
 

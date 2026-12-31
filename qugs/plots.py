@@ -146,3 +146,46 @@ def training_curves(history, title: str = "") -> plt.Figure:
     if title:
         fig.suptitle(title)
     return fig
+
+
+def error_grid(histories: dict[int, object], stop_error: float | None = 0.01) -> plt.Figure:
+    """Training error per epoch, one small panel per joint on shared axes."""
+    columns = min(6, len(histories))
+    rows = -(-len(histories) // columns)
+    fig, axes = plt.subplots(
+        rows, columns, figsize=(1.7 * columns + 0.6, 1.35 * rows + 0.6), sharex=True, sharey=True,
+        squeeze=False, layout="constrained",
+    )
+    for axis in axes.ravel()[len(histories):]:
+        axis.set_visible(False)
+    for axis, (joint, history) in zip(axes.ravel(), histories.items()):
+        axis.plot(history["epoch"], history["train_error"] * 100, color=BLUE)
+        if stop_error is not None:
+            axis.axhline(stop_error * 100, color=INK_SOFT, linewidth=0.8, linestyle="--")
+        axis.set_title(f"Joint {joint}", fontsize=8)
+    # The axes are shared, so the limit is set once, after every joint is drawn.
+    axes[0, 0].set_ylim(0, 105 * max(history["train_error"].max() for history in histories.values()) or 1)
+    fig.supxlabel("epoch", fontsize=9)
+    fig.supylabel("training error (%)", fontsize=9)
+    if stop_error is not None:
+        fig.suptitle(f"Training error per joint (dashed: the {stop_error:.0%} stopping target)", fontsize=10)
+    return fig
+
+
+def joint_errors(table) -> plt.Figure:
+    """Training against held-out error of every joint, both on the 1:1 class mix."""
+    fig, axis = plt.subplots(figsize=(7.2, 3), layout="constrained")
+    training, held_out = table["train_error"] * 100, (1 - table["balanced_accuracy"]) * 100
+    x = np.arange(len(table))
+    axis.vlines(x, training, held_out, color=AXIS, linewidth=1, zorder=1)
+    axis.scatter(x, training, s=36, color=BLUE, edgecolor="white", linewidth=0.8, label="training",
+                 zorder=2, clip_on=False)
+    axis.scatter(x, held_out, s=36, color=ORANGE, marker="D", edgecolor="white", linewidth=0.8,
+                 label="held-out (balanced)", zorder=3, clip_on=False)
+    axis.set_xticks(x, table.index, fontsize=7)
+    axis.grid(axis="x", visible=False)
+    axis.set_ylim(bottom=0)
+    axis.set_xlabel("joint")
+    axis.set_ylabel("classification error (%)")
+    fig.legend(loc="outside upper right", ncols=2)
+    return fig

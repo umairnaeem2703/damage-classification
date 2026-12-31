@@ -1,8 +1,9 @@
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import torch
 
-from qugs import config, diagnostics, frames, models, train
+from qugs import config, diagnostics, frames, models, plots, train
 
 
 def skewed_frames(n_per_class=64, seed=0):
@@ -114,3 +115,59 @@ def test_curve_hints():
     assert "good fit" in diagnostics.diagnose_curves(run([0.3, 0.1, 0.01], [0.9, 0.5, 0.2]))
     assert "overfitting" in diagnostics.diagnose_curves(run([0.3, 0.1, 0.01], [0.5, 0.2, 0.6]))
     assert "underfitting" in diagnostics.diagnose_curves(run([0.5, 0.4, 0.3], [0.9, 0.8, 0.7]))
+
+
+def test_train_joints_and_watching_does_not_change_the_model(tmp_path):
+    signals = np.random.default_rng(0).standard_normal((31, 30, 2048)).astype(np.float32)
+    experiment = train.load_experiment("paper")
+    experiment["train"]["max_epochs"] = 2
+    options = {"device": torch.device("cpu")}
+    seen = []
+    watched = train.train_joints(
+        signals, [4, 9], experiment, "p1", runs_dir=tmp_path / "a", **options,
+        monitor=lambda joint: lambda history: seen.append((joint, len(history))),
+    )
+    unwatched = train.train_joints(signals, [4, 9], experiment, "p1", runs_dir=tmp_path / "b", watch=False, **options)
+    assert seen == [(4, 1), (4, 2), (9, 1), (9, 2)]
+    assert "val_loss" in watched[4]["history"] and "val_loss" not in unwatched[4]["history"]
+    for joint in (4, 9):
+        for a, b in zip(watched[joint]["model"].parameters(), unwatched[joint]["model"].parameters()):
+            assert torch.equal(a, b)
+    table = train.joint_table(watched)
+    assert list(table.index) == [4, 9] and (table["epochs"] == 2).all()
+    # the curves' last held-out point and the final evaluation are the same measurement
+    assert 1 - table.loc[4, "balanced_accuracy"] == pytest.approx(watched[4]["history"]["val_error"].iloc[-1], abs=1e-5)
+
+
+def test_early_stopping_needs_watching(tmp_path):
+    experiment = train.load_experiment("paper")
+    experiment["train"]["patience"] = 3
+    with pytest.raises(ValueError, match="watch"):
+        train.train_joint(np.zeros((31, 30, 2048), np.float32), 1, experiment, "p2", runs_dir=tmp_path, watch=False)
+
+
+def test_approval_is_yours_except_in_the_smoke_test(monkeypatch):
+    checks = diagnostics.Checks()
+    monkeypatch.setattr(config, "SMOKE_TEST", False)
+    assert not checks.approve("go", False)
+    with pytest.raises(RuntimeError):
+        checks.require("go")
+    assert checks.approve("go", True)
+    monkeypatch.setattr(config, "SMOKE_TEST", True)
+    assert checks.approve("go", False)
+
+
+def test_error_grid_shows_every_value():
+    import pandas as pd
+
+    histories = {j: pd.DataFrame({"epoch": [1, 2], "train_error": [e, 0.0]}) for j, e in ((1, 0.2), (2, 0.6))}
+    fig = plots.error_grid(histories)
+    assert fig.axes[0].get_ylim()[1] >= 60
+    plt.close(fig)
+
+
+def test_epoch_timing():
+    x, y = skewed_frames(16)
+    model = models.init_weights(models.JointCNN())
+    training, held_out = diagnostics.time_epoch(model, x, y, quick(), x[None], device=torch.device("cpu"))
+    assert training > 0 and held_out > 0

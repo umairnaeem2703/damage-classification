@@ -43,6 +43,7 @@ SAMPLING_RATE = 1024
 N_HEADER_LINES = 11
 # Only the synthetic smoke test overrides this.
 N_SAMPLES = int(os.environ.get("QUGS_N_SAMPLES") or 262144)
+SMOKE_TEST = bool(os.environ.get("QUGS_N_SAMPLES"))
 SEEDS = (0, 1, 2)
 
 

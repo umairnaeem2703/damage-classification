@@ -7,6 +7,7 @@ Each check prints PASS or FAIL and is recorded. The next notebook cell calls
 from __future__ import annotations
 
 import math
+import time
 from typing import Callable
 
 import matplotlib.pyplot as plt
@@ -15,7 +16,7 @@ import torch
 from torch import nn
 
 from . import config, plots
-from .train import TrainConfig, measure, train_model
+from .train import TrainConfig, forward_all, measure, train_model
 
 
 class Checks:
@@ -26,6 +27,12 @@ class Checks:
         self.results[name] = bool(passed)
         print(f"[{'PASS' if passed else 'FAIL'}] {name}{': ' + detail if detail else ''}")
         return bool(passed)
+
+    def approve(self, name: str, decision: bool) -> bool:
+        """Your own decision, after reading the curves. The synthetic smoke test approves itself."""
+        if config.SMOKE_TEST:
+            return self.record(name, True, "approved automatically (synthetic smoke test)")
+        return self.record(name, decision, "approved" if decision else "waiting for your decision")
 
     def require(self, *names: str) -> None:
         pending = [n for n in names if not self.results.get(n)]
@@ -139,6 +146,27 @@ def plot_activations(model: nn.Module, x: np.ndarray, title: str = "Activations"
         axis.set_yticks([])
     fig.suptitle(title)
     return fig
+
+
+def time_epoch(
+    model: nn.Module, x_train: np.ndarray, y_train: np.ndarray, cfg: TrainConfig,
+    x_eval: np.ndarray | None = None, epochs: int = 3, device: torch.device | None = None,
+) -> tuple[float, float]:
+    """Seconds for one training epoch, and for one pass over the held-out frames (0 without them).
+
+    The first epoch is slower while PyTorch warms up, so it is left out. `model` gets trained
+    a little: pass one you will throw away.
+    """
+    device = device or config.get_device()
+    short = TrainConfig(**{**cfg.__dict__, "max_epochs": epochs, "stop_error": None, "patience": None})
+    history = train_model(model, x_train, y_train, short, device=device)
+    training = float(np.median([r["seconds"] for r in history[1:] or history]))
+    if x_eval is None:
+        return training, 0.0
+    held_out = torch.as_tensor(x_eval.reshape(-1, x_eval.shape[-1]), device=device)
+    start = time.perf_counter()
+    forward_all(model, held_out).cpu()  # .cpu() waits for the GPU
+    return training, time.perf_counter() - start
 
 
 def estimate_runtime(

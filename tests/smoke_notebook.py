@@ -3,7 +3,7 @@
     .venv/Scripts/python tests/smoke_notebook.py notebooks/01_data.ipynb [scratch folder]
 
 Everything (data, cache, runs, results and the executed copy) goes to the scratch folder,
-a temporary one by default.
+a temporary one by default. Training is cut to 5 epochs, so the scores mean nothing.
 """
 
 import os
@@ -22,7 +22,7 @@ N_SAMPLES = 8192
 
 def main(notebook: Path, scratch: Path) -> None:
     signals = make_signals(N_SAMPLES)
-    for dataset in "AB":
+    for dataset in "AB" if notebook.stem.startswith("01") else "A":  # B is not read before notebook 06
         write_dataset(scratch / "raw", dataset, signals)
     env = dict(
         os.environ,
