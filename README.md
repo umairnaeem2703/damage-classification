@@ -12,7 +12,7 @@ Each stage is one notebook. Run it, read the outputs, and decide whether to go o
 | 0 | (none) | environment, `qugs/` package, tests | done |
 | 1 | `notebooks/01_data.ipynb` | download, check, cache, first look | done |
 | 2 | `notebooks/02_p1_replication.ipynb` | the paper's protocol, 1 → 3 → 30 joints; max pooling as a sensitivity check | done |
-| 3 | `notebooks/03_p2_replication.ipynb`, `notebooks/04_centralized.ipynb` | train on the first 80 % of A; one 30-channel CNN | 03 run except its section 10, 04 not run yet |
+| 3 | `notebooks/03_p2_replication.ipynb`, `notebooks/04_centralized.ipynb` | train on the first 80 % of A; one 30-channel CNN | 03 done, 04 not run yet |
 | 4 | `05_optuna` | hyperparameter search | not written |
 | 5 | `06_final` | 3 seeds, then the single test on Dataset B | not written |
 
@@ -130,7 +130,7 @@ The network has 171,071 parameters, against 2,614,500 for the 30 joint networks 
 ## Results
 
 **Protocol P1 (notebook 02).** The frames of each Dataset A recording are split at random, half for training and half held out.
-Both halves come from the same recordings, so the held-out scores are optimistic. Errors and scores are means over the 30 joints, from one seed.
+Both halves come from the same recordings, so the held-out scores can be optimistic for a new recording. Errors and scores are means over the 30 joints, from one seed.
 
 | | Average pooling (main) | Max pooling (check) | Paper |
 |---|---|---|---|
@@ -153,4 +153,26 @@ PoD, the probability of damage, is the share of a recording's frames that a join
 
 Tables: [metrics per joint](results/tables/02_joint_metrics.csv), [average against max pooling](results/tables/02_pooling_comparison.csv). All figures are in [results/figures/](results/figures/).
 
-Protocol P2 (notebook 03) has been run on all 30 joints; its results will be added here once its section 10 is done. The centralized network (notebook 04), the Optuna search and the test on Dataset B have not been run yet.
+**Protocol P2 (notebook 03).** The same networks train on the first 80 % of each Dataset A recording and are validated on the last 20 %.
+P2 also has more training frames than P1, so a third run repeats P2 with P1's 1,024 frames per class. Means over the 30 joints, one seed. P1 was trained on the laptop CPU and P2 on a Colab Tesla T4; joint 1 under P2 gave the same result on both.
+
+| | P1, 1,024 frames per class | P2, 1,024 frames per class | P2, 1,636 frames per class (main) |
+|---|---|---|---|
+| Training error | 0.84 % | 0.92 % | 0.87 % |
+| Held-out error, balanced mix (1:1) | 9.8 % | 9.6 % | 7.6 % |
+| Held-out error, real mix (1:30) | 10.5 % | 10.3 % | 7.8 % |
+| Macro-F1, real mix | 0.67 | 0.67 | 0.71 |
+| Precision / recall, real mix | 0.26 / 0.91 | 0.27 / 0.91 | 0.32 / 0.93 |
+| Damaged joint has the highest PoD | 30 of 30 recordings | 30 of 30 recordings | 30 of 30 recordings |
+| False alarms (undamaged joint with PoD above 0.5) | 23 of 900 | 21 of 900 | 12 of 900 |
+
+* **The split makes no measurable difference.** With equal training size, the balanced error changes by −0.2 ± 0.2 points (mean and standard error over the joints).
+* **More training data helps.** Going from 1,024 to 1,636 frames per class changes it by −2.0 ± 0.3 points, and 28 of 30 joints improve.
+* **The undamaged frame stays a problem.** The networks of joints 2, 29 and 30 still call it damaged (PoD 0.61, 0.67 and 0.55).
+* **None of this tests a new recording.** Training and validation frames still come from the same recordings; only Dataset B can show how much is lost there.
+
+![PoD map under P2: one row per recording, one column per joint's network](results/figures/03_pod_map.png)
+
+Tables: [metrics per joint](results/tables/03_joint_metrics.csv), [the three runs](results/tables/03_split_and_size_comparison.csv), [changes per step](results/tables/03_split_and_size_steps.csv).
+
+The centralized network (notebook 04), the Optuna search and the test on Dataset B have not been run yet.

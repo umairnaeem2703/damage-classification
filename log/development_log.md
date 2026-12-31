@@ -26,12 +26,12 @@ Phases are the stages of [docs/plan.md](../docs/plan.md). Newest phase last; add
 | 2.5 | ±0.5 weights saturated the second convolution | ±0.3 | Solved |
 | 2.6 | Training 30 joints one by one is slow | Three processes at a time | Solved |
 | 2.7 | Training error 0.84 %, paper 0.54 % | Max pooling tested; it does not explain the gap | Accepted |
-| 2.8 | Large gap between training and held-out error | None yet; P2 will test it | Open |
+| 2.8 | Large gap between training and held-out error | Not caused by the split; more training data lowers it (3.3) | Open |
 | 2.9 | False alarms on the undamaged frame | None yet | Open |
 | 2.10 | Joint 25 missed the 1 % target | Reported as it is | Accepted |
 | 3.1 | The centralized network does not learn with the paper's learning-rate rule | Adam and starting weights within ±0.1 | Open until the real run |
 | 3.2 | 1 % training error can hide a weak class | Notebook 04 prints the weakest classes | Solved |
-| 3.3 | P1 and P2 differ in more than the split | Extra P2 run with P1's training size | Open until the run |
+| 3.3 | P1 and P2 differ in more than the split | Extra P2 run with P1's training size | Solved |
 | 3.4 | The centralized network is slow on the laptop | Colab GPU | Open until the real run |
 | 3.5 | Reading the 1 GB cache from Google Drive is slow | Copied to Colab's disk first | Solved |
 | 3.6 | First limit for comparing two machines was too loose | 0.5 % over 10 epochs | Solved |
@@ -156,6 +156,7 @@ Average pooling stays the main replication. The ±0.3 range was chosen with aver
 Mean training error is 0.84 % but held-out error is 9.8 %, from 2.4 % (joint 28) to 20.5 % (joint 30).
 Precision on the real 1:30 mix is 0.26, because undamaged frames are 30 times more common.
 Nothing was tuned on this, since P1's held-out frames are its test set. P1 is also the optimistic protocol; notebook 03 (P2) is the stricter test.
+*Later result (3.3):* the split is not the cause. The networks overfit, and more training frames lower the error. Notebook 05 searches settings that may help further.
 *Source: [metrics per joint](../results/tables/02_joint_metrics.csv).*
 
 **2.9 False alarms (Open).**
@@ -220,10 +221,24 @@ On a synthetic two-class task (15 epochs, one seed), the size of the weights mat
 Training stops at 1 % error over all 31 classes, and that allows up to 31 % errors in a single one.
 In a trial that reached the target, only 73 % of the undamaged frames were recognized. Those errors are false alarms, so notebook 04 prints the undamaged class and the three weakest classes.
 
-**3.3 P1 against P2 (Open until the run).**
+**3.3 P1 against P2 (Solved).**
 P2 trains on 1,636 frames per class and P1 on 1,024, because the split is 80/20 instead of 50/50.
 A higher held-out error under P2 would have pointed to the split, but it came out lower, which could simply come from more data.
 Section 10 of notebook 03 therefore trains P2 again with 1,024 frames per class. From P1 to that run only the split changes, and from that run to the main P2 run only the training size.
+
+Held-out error on the balanced mix, all 30 joints on real data, one seed:
+
+| Step | Mean change (points) | Standard error | Joints with a higher error |
+|---|---|---|---|
+| Split: P1 to P2, 1,024 frames per class | −0.17 | 0.22 | 16 of 30 |
+| Training size: P2, 1,024 to 1,636 frames per class | −2.04 | 0.30 | 2 of 30 |
+| Both together | −2.22 | 0.37 | 2 of 30 |
+
+The lower error under P2 therefore comes from the training data. The split in time is not measurably harder than the random one within these recordings.
+This says nothing about a new recording, because both splits train and validate on the same ones.
+Joints with a high error gain most from more data: joints 6 and 30 by 5.8 points each, joint 25 by 4.4.
+False alarms fall from 21 to 12 with more data. The same 12 appear in all three runs, so they do not depend on which frames were used for training. The runs share their starting weights, so other seeds still have to confirm this.
+*Source: [steps](../results/tables/03_split_and_size_steps.csv), [comparison](../results/tables/03_split_and_size_comparison.csv).*
 
 **3.4 Training time of the centralized network (Open until the real run).**
 One weight update takes 18 ms with 8 threads and 29 ms with 4 on the laptop, and an epoch has 2,114 updates.

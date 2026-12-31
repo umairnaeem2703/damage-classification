@@ -1,0 +1,4 @@
+step,mean change (points),standard error (points),joints with a higher error
+"split: P1 to P2, same training size",-0.17337197444855884,0.21738684299868227,16.0
+"training size: P2, fewer to more frames",-2.0449029126212515,0.2990898443218171,2.0
+both together (section 8),-2.21827488706981,0.36542392100104343,2.0
